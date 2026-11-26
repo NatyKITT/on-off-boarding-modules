@@ -1193,6 +1193,7 @@ export async function PUT(
                 employmentEndDate: completionEmploymentEndDate,
                 pdfBuffer,
                 pdfFilename: completionPdfFilename,
+                unresolvedItems: completionUnresolvedItems,
               })
               employeeNotified = true
             } catch (employeeEmailError) {

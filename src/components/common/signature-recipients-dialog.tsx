@@ -31,6 +31,7 @@ import { exitChecklistEventActionLabel } from "@/lib/exit-checklist-event-labels
 import {
   entryIdentityKey,
   generateRecipientId,
+  roleSubstituteKey,
 } from "@/lib/exit-checklist-recipient-key"
 import { joinNameWithTitles } from "@/lib/format-name"
 
@@ -2523,10 +2524,7 @@ export function SignatureRecipientsDialog({
 
         try {
           const original = r.substituteForKey
-            ? recipients.find(
-                (candidate) =>
-                  entryIdentityKey(candidate) === r.substituteForKey
-              )
+            ? resolveOriginalBySubstituteKey(r.substituteForKey)
             : undefined
 
           const pendingSubstitute = !r.substituteForKey
@@ -2535,10 +2533,7 @@ export function SignatureRecipientsDialog({
 
           const alsoActingOnBehalfOf = extras.map((extra) => {
             const extraOriginal = extra.substituteForKey
-              ? recipients.find(
-                  (candidate) =>
-                    entryIdentityKey(candidate) === extra.substituteForKey
-                )
+              ? resolveOriginalBySubstituteKey(extra.substituteForKey)
               : undefined
             return {
               id: extra.id ?? null,
@@ -2546,7 +2541,10 @@ export function SignatureRecipientsDialog({
               behalfOfEmail: extraOriginal?.email ?? null,
               behalfOfPosition: extraOriginal?.position ?? null,
               behalfOfDepartment: extraOriginal?.department ?? null,
-              behalfOfRowKeys: extra.rowKeys ?? [],
+              behalfOfRowKeys:
+                extra.rowKeys && extra.rowKeys.length > 0
+                  ? extra.rowKeys
+                  : (extraOriginal?.rowKeys ?? []),
             }
           })
 
@@ -2564,7 +2562,10 @@ export function SignatureRecipientsDialog({
                       isBehalf: true,
                       behalfOfName: original?.name ?? null,
                       behalfOfDisplayLabel: r.behalfLabel,
-                      behalfOfRowKeys: r.rowKeys ?? [],
+                      behalfOfRowKeys:
+                        r.rowKeys && r.rowKeys.length > 0
+                          ? r.rowKeys
+                          : (original?.rowKeys ?? []),
                       behalfOfPosition: original?.position ?? null,
                       behalfOfDepartment: original?.department ?? null,
                       behalfOfEmail: original?.email ?? null,
@@ -2667,9 +2668,9 @@ export function SignatureRecipientsDialog({
           )
 
           for (const substitute of newlySentSubstitutes) {
-            const original = recipients.find(
-              (r) => entryIdentityKey(r) === substitute.substituteForKey
-            )
+            const original = substitute.substituteForKey
+              ? resolveOriginalBySubstituteKey(substitute.substituteForKey)
+              : undefined
             if (!original) continue
             if (
               substitute.substituteForKey &&
@@ -2700,9 +2701,9 @@ export function SignatureRecipientsDialog({
             (r) => r.substituteForKey
           )
           for (const substitute of newlyRevokedSubstitutes) {
-            const original = recipients.find(
-              (r) => entryIdentityKey(r) === substitute.substituteForKey
-            )
+            const original = substitute.substituteForKey
+              ? resolveOriginalBySubstituteKey(substitute.substituteForKey)
+              : undefined
             if (!original) continue
 
             try {
@@ -2886,6 +2887,23 @@ export function SignatureRecipientsDialog({
           r.email.trim().toLowerCase() ===
             sectionCResponsible.email.trim().toLowerCase()
       )
+
+  function resolveOriginalBySubstituteKey(
+    substituteForKey: string
+  ): Recipient | undefined {
+    return (
+      recipients.find(
+        (candidate) => entryIdentityKey(candidate) === substituteForKey
+      ) ??
+      (substituteForKey === roleSubstituteKey("manager")
+        ? managerRecipient
+        : substituteForKey === roleSubstituteKey("sectionB")
+          ? sectionBRecipient
+          : substituteForKey === roleSubstituteKey("sectionC")
+            ? sectionCRecipient
+            : undefined)
+    )
+  }
 
   const employeeRecipient = employeeRecipientId
     ? activeRecipients.find((r) => r.id === employeeRecipientId)

@@ -2,6 +2,14 @@
 
 Historie významných změn v aplikaci On-Off-Boarding Modul. Nejnovější verze nahoře.
 
+## 0.18.1 – 2026-11-26
+
+### Opravy
+
+- **Dokončovací e-mail zaměstnanci (s finálním PDF) nově obsahuje i přehled nesplněné agendy („Ne")**, pokud nějaká v listu zůstala – jen jako informace, co si případně ještě zkontrolovat a jaký je stav výstupního listu; stejný přehled už dřív chodil Personálnímu oddělení, vedoucímu a kontaktům spisové služby.
+- **Zástup zadaný přímo tlačítkem „Zastoupit" na kartě vedoucího, sekce B nebo sekce C nově obsahuje v pozvánce kompletní informaci** (jméno, pozice, odbor a agenda osoby, za kterou zastupuje) a vedoucí/odpovědná osoba za sekci B/C o něm nově vždy dostane informační e-mail (stejně platí i při zrušení zástupu) – dřív appka u těchto tří rolí nedokázala dohledat, za koho se zastupuje, takže pozvánka zástupci odešla s prázdnou agendou a bez uvedení zastupované osoby, a informační e-mail původní osobě se vůbec neodeslal.
+- **Jméno zaměstnance v seznamu a detailu zaměstnaneckých změn nově zobrazuje původní (starou) hodnotu**, ne tu novou – dřív appka při vyhledání osoby v EOS uložila aktuální jméno/příjmení i do hlavního pole záznamu, takže pokud EOS v tu chvíli už obsahoval přepsané (nové) jméno, zobrazilo se nahoře jako hlavní jméno jen nové příjmení, přestože šlo o záznam dokumentující právě tuto změnu. Nová hodnota zůstává viditelná vždy jen v porovnávací tabulce „Původní / Nová hodnota" (zeleně), stejná oprava platí i pro měsíční a kombinovaný report. Vyhledávání v seznamu změn podle jména už dříve správně hledalo v původní i nové hodnotě zároveň.
+
 ## 0.18.0 – 2026-11-12
 
 ### Nové funkce

@@ -663,10 +663,12 @@ navíc zobrazí červený přehled všech aktuálně nesplněných položek – 
 a kdy to podepsal a s jakou poznámkou. Při 100% dokončení se tento
 přehled posílá v závěrečném e-mailu Personálnímu oddělení (s přílohou
 PDF výstupního listu) i při pozdějším zamčení nekompletního listu.
-**Odcházející zaměstnanec v e-mailu o dokončení nesplněnou agendu ani
-zmínku o možném dopadu na zápočtový list nevidí** – jeho e-mail má
-vždy stejný, neutrální text (že je výstupní list podepsán a má se
-dostavit na Personální oddělení), nově s přiloženým PDF výstupního
+**Odcházející zaměstnanec v e-mailu o dokončení nově vidí i přehled
+nesplněné agendy („Ne")**, pokud nějaká v listu zůstala – stejný
+přehled, jaký dostává Personální oddělení, vedoucí a kontakty spisové
+služby, jen jako informace, co si případně ještě zkontrolovat. Jinak
+má jeho e-mail stejný, neutrální text (že je výstupní list podepsán a
+má se dostavit na Personální oddělení), s přiloženým PDF výstupního
 listu. Nesplněná agenda se do 100 % dokončení počítá stejně jako
 splněná (appka jen upozorní, nic neblokuje). Pokud se u položky nově
 zaškrtne odpověď „Ne", e-mail s přehledem nevyrovnané položky dostane
@@ -997,6 +999,14 @@ z EOS (údaje se jen předvyplní pro potřeby appky), nebo zadat ručně.
 Změny jsou čistě **informační**: nikdy se nepropisují do nástupů ani
 odchodů. Propojení podle osobního čísla slouží pouze k zobrazení, že u
 dané osoby v minulosti proběhla i jiná změna.
+
+**Jméno zaměstnance** v přehledu i v hlavičce detailu se vždy zobrazuje
+jako **původní (stará) hodnota** – i když EOS v mezičase už obsahuje
+přepsané jméno. Nová hodnota je vždy vidět zvlášť, zeleně, v porovnávací
+tabulce „Původní / Nová hodnota". Jednou dohledaná původní hodnota se
+tím dál neřídí pozdějšími změnami v EOS. Vyhledávání v přehledu Změn
+najde záznam podle jména bez ohledu na to, jestli se zadá původní, nebo
+nová hodnota.
 
 **Kontaktní údaje** – u každé změny jde volitelně vyplnit i **e-mail
 zaměstnance** a **vedoucího odboru** (jméno a e-mail). Vedoucí se

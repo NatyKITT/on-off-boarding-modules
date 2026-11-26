@@ -202,7 +202,12 @@ export function EmployeeChangeDetailClient({ data }: { data: ChangeData }) {
     message: "",
   })
 
-  const fullName = [data.titleBefore, data.name, data.surname, data.titleAfter]
+  const fullName = [
+    data.oldTitleBefore || data.titleBefore,
+    data.oldName || data.name,
+    data.oldSurname || data.surname,
+    data.oldTitleAfter || data.titleAfter,
+  ]
     .filter(Boolean)
     .join(" ")
     .replace(/\s+/g, " ")

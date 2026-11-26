@@ -7668,6 +7668,7 @@ type SendExitChecklistCompletedToEmployeeEmailParams = {
   employmentEndDate?: string | Date | null
   pdfBuffer?: Buffer | null
   pdfFilename?: string | null
+  unresolvedItems?: ExitChecklistUnresolvedItem[]
 }
 
 export async function sendExitChecklistCompletedToEmployeeEmail({
@@ -7678,6 +7679,7 @@ export async function sendExitChecklistCompletedToEmployeeEmail({
   employmentEndDate,
   pdfBuffer,
   pdfFilename,
+  unresolvedItems = [],
 }: SendExitChecklistCompletedToEmployeeEmailParams): Promise<void> {
   const primary = "#00847C"
   const bgLight = "#E5F5F2"
@@ -7728,6 +7730,14 @@ export async function sendExitChecklistCompletedToEmployeeEmail({
                     prosím dostavte na Personální oddělení.
                   </p>
 
+                  ${
+                    unresolvedItems.length > 0
+                      ? `<p style="margin:0 0 18px 0;font-size:14px;color:#374151;line-height:1.6;">
+                           U některých položek je uvedená odpověď „Ne" – pro informaci přehled níže, co případně ještě zbývá dořešit.
+                         </p>`
+                      : ""
+                  }
+
                   ${renderExitChecklistInfoTable({
                     primary,
                     bgLight,
@@ -7736,6 +7746,8 @@ export async function sendExitChecklistCompletedToEmployeeEmail({
                     employeeDepartment,
                     employmentEndDate,
                   })}
+
+                  ${renderExitChecklistUnresolvedAlertHtml(unresolvedItems)}
                 </td>
               </tr>
 
@@ -7751,12 +7763,16 @@ export async function sendExitChecklistCompletedToEmployeeEmail({
     "Dobrý den,",
     "",
     "Váš výstupní list byl kompletně vyplněn a podepsán všemi zúčastněnými stranami. Pro vyzvednutí zápočtového listu se prosím dostavte na Personální oddělení.",
+    unresolvedItems.length > 0
+      ? `U některých položek je uvedená odpověď „Ne" – pro informaci přehled níže, co případně ještě zbývá dořešit.`
+      : "",
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
     `Odbor: ${employeeDepartment || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
     "",
+    ...renderExitChecklistUnresolvedAlertText(unresolvedItems),
     ...renderHrContactsText(),
   ]
     .filter(Boolean)

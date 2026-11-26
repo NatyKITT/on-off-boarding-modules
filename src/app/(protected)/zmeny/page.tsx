@@ -205,7 +205,12 @@ function toEmployeeChangeLink(row: ChangeRow) {
 }
 
 function fullName(row: ChangeRow) {
-  return [row.titleBefore, row.name, row.surname, row.titleAfter]
+  return [
+    row.oldTitleBefore || row.titleBefore,
+    row.oldName || row.name,
+    row.oldSurname || row.surname,
+    row.oldTitleAfter || row.titleAfter,
+  ]
     .filter(Boolean)
     .join(" ")
     .replace(/\s+/g, " ")

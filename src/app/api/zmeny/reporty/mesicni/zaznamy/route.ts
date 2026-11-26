@@ -53,8 +53,17 @@ function fullName(change: {
   name: string
   surname: string
   titleAfter: string | null
+  oldTitleBefore?: string | null
+  oldName?: string | null
+  oldSurname?: string | null
+  oldTitleAfter?: string | null
 }) {
-  return [change.titleBefore, change.name, change.surname, change.titleAfter]
+  return [
+    change.oldTitleBefore || change.titleBefore,
+    change.oldName || change.name,
+    change.oldSurname || change.surname,
+    change.oldTitleAfter || change.titleAfter,
+  ]
     .filter(Boolean)
     .join(" ")
     .replace(/\s+/g, " ")
