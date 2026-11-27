@@ -99,6 +99,42 @@ export function resolveBehalfOriginalInfo(
     }
   }
 
+  if (recipient.substituteForKey && data.sectionBResponsible?.email) {
+    const sectionBKey = recipientIdentityKey({
+      email: data.sectionBResponsible.email,
+      behalfLabel: undefined,
+    })
+
+    if (
+      recipient.substituteForKey === sectionBKey ||
+      recipient.substituteForKey === roleSubstituteKey("sectionB")
+    ) {
+      return {
+        name: data.sectionBResponsible.name || recipient.behalfLabel,
+        position: data.sectionBResponsible.position ?? null,
+        department: data.sectionBResponsible.department ?? null,
+      }
+    }
+  }
+
+  if (recipient.substituteForKey && data.sectionCResponsible?.email) {
+    const sectionCKey = recipientIdentityKey({
+      email: data.sectionCResponsible.email,
+      behalfLabel: undefined,
+    })
+
+    if (
+      recipient.substituteForKey === sectionCKey ||
+      recipient.substituteForKey === roleSubstituteKey("sectionC")
+    ) {
+      return {
+        name: data.sectionCResponsible.name || recipient.behalfLabel,
+        position: data.sectionCResponsible.position ?? null,
+        department: data.sectionCResponsible.department ?? null,
+      }
+    }
+  }
+
   if (recipient.substituteForKey) {
     const original = data.signatureRecipients?.find(
       (candidate) =>
@@ -112,12 +148,6 @@ export function resolveBehalfOriginalInfo(
         department: original.department ?? null,
       }
     }
-  }
-
-  const parts = recipient.behalfLabel.split("—").map((part) => part.trim())
-
-  if (parts.length === 2) {
-    return { name: parts[1], position: null, department: parts[0] }
   }
 
   return {
@@ -513,14 +543,25 @@ export function resolveSignatureRecipientStatus(
     email: string
     rowKeys?: string[]
     substituteForKey?: string
-  }
+  },
+  options?: { ignoreSignedStatus?: boolean }
 ): {
   hasSigned: boolean
   label: string
   roleNote: string | null
   pendingItems: string[]
 } {
+  const ignoreSignedStatus = options?.ignoreSignedStatus ?? false
   const email = recipient.email.trim().toLowerCase()
+
+  const managerEmailNormalized = (data.managerEmail ?? "").trim().toLowerCase()
+  const sectionCEmailNormalized = (data.sectionCResponsible?.email ?? "")
+    .trim()
+    .toLowerCase()
+  const sectionCDiverged =
+    Boolean(managerEmailNormalized) &&
+    Boolean(sectionCEmailNormalized) &&
+    sectionCEmailNormalized !== managerEmailNormalized
 
   const commonPendingArgs = {
     employeeSignedAt: data.signatures?.employee?.signedAt,
@@ -529,6 +570,7 @@ export function resolveSignatureRecipientStatus(
     handoverManagerSignedAt: data.handoverManagerSignature?.signedAt,
     assetsComplete: Boolean(data.noAssets) || data.assets.length > 0,
     items: data.items,
+    ignoreSignedStatus,
   }
 
   if (recipient.substituteForKey && data.managerEmail) {
@@ -548,6 +590,56 @@ export function resolveSignatureRecipientStatus(
           isEmployee: false,
           isManager: true,
           isSectionB: false,
+          sectionCDiverged,
+          rowKeys: recipient.rowKeys ?? [],
+          ...commonPendingArgs,
+        }),
+      }
+    }
+  }
+
+  if (recipient.substituteForKey && data.sectionBResponsible?.email) {
+    const sectionBKey = recipientIdentityKey({
+      email: data.sectionBResponsible.email,
+      behalfLabel: undefined,
+    })
+    if (
+      recipient.substituteForKey === sectionBKey ||
+      recipient.substituteForKey === roleSubstituteKey("sectionB")
+    ) {
+      return {
+        hasSigned: Boolean(data.signatures?.issuer?.signedAt),
+        label: "odpovědná osoba za sekci B (zastoupení)",
+        roleNote: EXIT_CHECKLIST_SECTION_B_ROLE_NOTE,
+        pendingItems: resolveExitChecklistPendingItems({
+          isEmployee: false,
+          isManager: false,
+          isSectionB: true,
+          rowKeys: recipient.rowKeys ?? [],
+          ...commonPendingArgs,
+        }),
+      }
+    }
+  }
+
+  if (recipient.substituteForKey && data.sectionCResponsible?.email) {
+    const sectionCKey = recipientIdentityKey({
+      email: data.sectionCResponsible.email,
+      behalfLabel: undefined,
+    })
+    if (
+      recipient.substituteForKey === sectionCKey ||
+      recipient.substituteForKey === roleSubstituteKey("sectionC")
+    ) {
+      return {
+        hasSigned: Boolean(data.handoverManagerSignature?.signedAt),
+        label: "odpovědná osoba za sekci C (zastoupení)",
+        roleNote: EXIT_CHECKLIST_SECTION_C_ROLE_NOTE,
+        pendingItems: resolveExitChecklistPendingItems({
+          isEmployee: false,
+          isManager: false,
+          isSectionB: false,
+          isSectionC: true,
           rowKeys: recipient.rowKeys ?? [],
           ...commonPendingArgs,
         }),
@@ -596,6 +688,7 @@ export function resolveSignatureRecipientStatus(
         isEmployee: false,
         isManager: true,
         isSectionB: false,
+        sectionCDiverged,
         rowKeys: recipient.rowKeys ?? [],
         ...commonPendingArgs,
       }),
@@ -764,9 +857,6 @@ async function queueExitChecklistSignatureReminders(args: {
       const isEmployee =
         Boolean(off.userEmail) && email === off.userEmail?.trim().toLowerCase()
 
-      // Stejný e-mail může pokrývat víc agendových řádků (různé karty v
-      // "Seznam a správa osob") – připomínka se posílá JEDNOU na e-mail, se
-      // sečtenou agendou ze všech jeho karet, ne jedna po druhé.
       let group = pendingByEmail.get(email)
       if (!group) {
         group = {
@@ -787,9 +877,6 @@ async function queueExitChecklistSignatureReminders(args: {
       if (isManager) group.isManager = true
       if (isEmployee) group.isEmployee = true
       if (recipient.behalfLabel) {
-        // Stejný zástup může zastupovat víc různých lidí/rolí zároveň –
-        // každou unikátní zastupovanou osobu si evidujeme zvlášť, aby se
-        // v připomínce vypsaly všechny, ne jen poslední přepsaná.
         const behalfPersonName =
           behalfOriginal?.name ?? recipient.behalfLabel ?? null
         if (behalfPersonName && !group.behalfEntries.has(behalfPersonName)) {

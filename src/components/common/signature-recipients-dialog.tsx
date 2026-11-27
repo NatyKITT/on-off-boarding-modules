@@ -31,6 +31,7 @@ import { exitChecklistEventActionLabel } from "@/lib/exit-checklist-event-labels
 import {
   entryIdentityKey,
   generateRecipientId,
+  recipientIdentityKey,
   roleSubstituteKey,
 } from "@/lib/exit-checklist-recipient-key"
 import { joinNameWithTitles } from "@/lib/format-name"
@@ -390,6 +391,9 @@ export function SignatureRecipientsDialog({
     original: Recipient
     substitute: Recipient
   } | null>(null)
+  const [pendingRemovalKeys, setPendingRemovalKeys] = useState<Set<string>>(
+    new Set()
+  )
   const [lastSentByName, setLastSentByName] = useState<string | null>(null)
   const [hasExistingList, setHasExistingList] = useState(false)
 
@@ -453,6 +457,8 @@ export function SignatureRecipientsDialog({
   const [addPersonRowKeys, setAddPersonRowKeys] = useState<string[]>([])
   const [addPersonName, setAddPersonName] = useState("")
   const [addPersonEmail, setAddPersonEmail] = useState("")
+  const [addPersonPosition, setAddPersonPosition] = useState("")
+  const [addPersonDepartment, setAddPersonDepartment] = useState("")
   const [addPersonPickerOpen, setAddPersonPickerOpen] = useState(false)
   const [addPersonError, setAddPersonError] = useState<string | null>(null)
 
@@ -1053,9 +1059,6 @@ export function SignatureRecipientsDialog({
         })
       )
 
-      // Karta vedoucího odboru má vlastní draft pole (resp*), oddělené od
-      // pole `recipients` výše – bez téhle druhé enrichace by u ní funkce a
-      // odbor zůstaly prázdné, i když je appka pro ostatní karty doplní.
       if (!respManagerPosition || !respManagerDepartment) {
         const foldedManagerName = foldText(respManagerName)
         const managerNameMatch = foldedManagerName
@@ -1157,9 +1160,6 @@ export function SignatureRecipientsDialog({
     )
 
     if (previousEntry?.invitedAt) {
-      // Role byla už dřív potvrzena a odeslána – jde o přímou výměnu osoby:
-      // starý držitel role (pokud nemá jinou agendu) ztratí přístup po uložení,
-      // nový dostane pozvánku.
       const previousKey = entryIdentityKey(previousEntry)
       const hasOtherRole = (previousEntry.rowKeys ?? []).length > 0
 
@@ -1247,7 +1247,6 @@ export function SignatureRecipientsDialog({
     }
 
     if (previousEntry && !previousEntry.invitedAt) {
-      // Role ještě nebyla nikdy odeslána – jde jen o úpravu rozpracovaného návrhu.
       const previousKey = entryIdentityKey(previousEntry)
       const updated: Recipient = {
         ...previousEntry,
@@ -1558,7 +1557,7 @@ export function SignatureRecipientsDialog({
         return next
       })
     } else {
-      removePendingRecipient(person)
+      markPendingRemoval(person)
     }
   }
 
@@ -1587,7 +1586,7 @@ export function SignatureRecipientsDialog({
       })
       return
     }
-    removePendingRecipient(target)
+    markPendingRemoval(target)
   }
 
   function isLawSignatoryRecipient(r: Recipient): boolean {
@@ -1621,6 +1620,7 @@ export function SignatureRecipientsDialog({
       else next.add(key)
       return next
     })
+    if (!wasSelected) unmarkPendingRemoval(key)
 
     if (target && isLawSignatoryRecipient(target)) {
       setDraftConflictOfInterest(!wasSelected)
@@ -1655,19 +1655,26 @@ export function SignatureRecipientsDialog({
     setSelectedKeys(new Set(activeRecipients.map((r) => entryIdentityKey(r))))
   }
 
-  function removePendingRecipient(target: Recipient) {
+  function markPendingRemoval(target: Recipient) {
     const targetKey = entryIdentityKey(target)
-    setRecipients((prev) =>
-      prev.filter((r) => entryIdentityKey(r) !== targetKey)
-    )
     setSelectedKeys((prev) => {
       const next = new Set(prev)
       next.delete(targetKey)
       return next
     })
+    setPendingRemovalKeys((prev) => new Set(prev).add(targetKey))
     if (isLawSignatoryRecipient(target)) {
       setDraftConflictOfInterest(false)
     }
+  }
+
+  function unmarkPendingRemoval(key: string) {
+    setPendingRemovalKeys((prev) => {
+      if (!prev.has(key)) return prev
+      const next = new Set(prev)
+      next.delete(key)
+      return next
+    })
   }
 
   function startEdit(target: Recipient) {
@@ -1707,10 +1714,6 @@ export function SignatureRecipientsDialog({
       return
     }
 
-    // Karta má vlastní stabilní identitu (id), nezávislou na e-mailu – i
-    // kdyby nový e-mail odpovídal jiné kartě, tahle karta i ta druhá si
-    // zachovají svoje vlastní jméno a agendu. Shoda e-mailu se řeší jen při
-    // odesílání pozvánky (jedna pozvánka na e-mail, se sečtenou agendou).
     const targetKey = entryIdentityKey(target)
 
     const next = recipients.map((r) =>
@@ -1807,6 +1810,8 @@ export function SignatureRecipientsDialog({
             name: r.name,
             email: r.email,
             ...(r.id ? { id: r.id } : {}),
+            ...(r.position ? { position: r.position } : {}),
+            ...(r.department ? { department: r.department } : {}),
             ...(r.rowKeys?.length ? { rowKeys: r.rowKeys } : {}),
             ...(r.behalfLabel ? { behalfLabel: r.behalfLabel } : {}),
             ...(r.invitedAt ? { invitedAt: r.invitedAt } : {}),
@@ -1860,11 +1865,23 @@ export function SignatureRecipientsDialog({
                 : { rowKeys: ownRowKeys }),
               ...(extras.length > 0
                 ? {
-                    alsoActingOnBehalfOf: extras.map((extra) => ({
-                      id: extra.id ?? null,
-                      behalfOfDisplayLabel: extra.behalfLabel ?? null,
-                      behalfOfRowKeys: extra.rowKeys ?? [],
-                    })),
+                    alsoActingOnBehalfOf: extras.map((extra) => {
+                      const extraOriginal = extra.substituteForKey
+                        ? resolveOriginalBySubstituteKey(extra.substituteForKey)
+                        : undefined
+                      return {
+                        id: extra.id ?? null,
+                        behalfOfName: extraOriginal?.name ?? null,
+                        behalfOfDisplayLabel: extra.behalfLabel ?? null,
+                        behalfOfEmail: extraOriginal?.email ?? null,
+                        behalfOfPosition: extraOriginal?.position ?? null,
+                        behalfOfDepartment: extraOriginal?.department ?? null,
+                        behalfOfRowKeys:
+                          extra.rowKeys && extra.rowKeys.length > 0
+                            ? extra.rowKeys
+                            : (extraOriginal?.rowKeys ?? []),
+                      }
+                    }),
                   }
                 : {}),
             }),
@@ -1896,23 +1913,73 @@ export function SignatureRecipientsDialog({
   function cancelSubstitute(substitute: Recipient) {
     const key = entryIdentityKey(substitute)
 
-    if (!substitute.invitedAt) {
-      setRecipients((prev) => prev.filter((r) => entryIdentityKey(r) !== key))
-      setSelectedKeys((prev) => {
-        if (!prev.has(key)) return prev
-        const next = new Set(prev)
-        next.delete(key)
-        return next
-      })
-      setInfoTone("success")
-      setInfo("Zastoupení bylo zrušeno.")
-      return
+    function performCancel(target: Recipient) {
+      const targetKey = entryIdentityKey(target)
+      if (!target.invitedAt) {
+        setRecipients((prev) =>
+          prev.filter((r) => entryIdentityKey(r) !== targetKey)
+        )
+        setSelectedKeys((prev) => {
+          if (!prev.has(targetKey)) return prev
+          const next = new Set(prev)
+          next.delete(targetKey)
+          return next
+        })
+        return
+      }
+      toggleSelected(targetKey)
     }
 
-    toggleSelected(key)
+    const linkedRoleKey: "manager" | "sectionC" | null =
+      substitute.substituteForKey === roleSubstituteKey("manager")
+        ? "sectionC"
+        : substitute.substituteForKey === roleSubstituteKey("sectionC")
+          ? "manager"
+          : null
+
+    const linkedRecipient = linkedRoleKey
+      ? linkedRoleKey === "sectionC"
+        ? sectionCRecipient
+        : managerRecipient
+      : undefined
+
+    const linkedSubstitute = linkedRoleKey
+      ? substitutesByOriginalKey.get(roleSubstituteKey(linkedRoleKey))
+      : undefined
+
+    performCancel(substitute)
+
+    if (!substitute.invitedAt) {
+      setInfoTone("success")
+      setInfo("Zastoupení bylo zrušeno.")
+    }
+
+    if (
+      linkedRoleKey &&
+      linkedRecipient &&
+      linkedSubstitute &&
+      entryIdentityKey(linkedSubstitute) !== key &&
+      linkedSubstitute.email.trim().toLowerCase() ===
+        substitute.email.trim().toLowerCase()
+    ) {
+      setCrossSectionPrompt({
+        message: `Zrušit zastoupení stejné osoby i u ${
+          linkedRoleKey === "sectionC" ? "sekce C" : "vedoucího odboru"
+        } (za „${linkedRecipient.name}")?`,
+        onConfirm: () => performCancel(linkedSubstitute),
+      })
+    }
   }
 
-  function finishSubstitute(target: Recipient, personLabel: string) {
+  function finishSubstitute(
+    target: Recipient,
+    resolvedSubstitute: {
+      name: string
+      email: string
+      position?: string
+      department?: string
+    }
+  ) {
     setSubstituteTarget(null)
     setSubstituteName("")
     setSubstituteEmail("")
@@ -1920,7 +1987,7 @@ export function SignatureRecipientsDialog({
 
     if (target.id === "manager" && sectionCRecipient) {
       setCrossSectionPrompt({
-        message: `Použít ${personLabel} jako zástup i pro sekci C (za „${sectionCRecipient.name}“)?`,
+        message: `Použít ${resolvedSubstitute.name} jako zástup i pro sekci C (za „${sectionCRecipient.name}“)?`,
         onConfirm: () =>
           void handleConfirmSubstitute(
             {
@@ -1931,12 +1998,13 @@ export function SignatureRecipientsDialog({
               department: sectionCRecipient.department,
               rowKeys: sectionCRecipient.rowKeys,
             },
-            true
+            true,
+            resolvedSubstitute
           ),
       })
     } else if (target.id === "sectionC" && managerRecipient) {
       setCrossSectionPrompt({
-        message: `Použít ${personLabel} jako zástup i pro vedoucího odboru (za „${managerRecipient.name}“)?`,
+        message: `Použít ${resolvedSubstitute.name} jako zástup i pro vedoucího odboru (za „${managerRecipient.name}“)?`,
         onConfirm: () =>
           void handleConfirmSubstitute(
             {
@@ -1947,7 +2015,8 @@ export function SignatureRecipientsDialog({
               department: managerRecipient.department,
               rowKeys: managerRecipient.rowKeys,
             },
-            true
+            true,
+            resolvedSubstitute
           ),
       })
     }
@@ -1955,13 +2024,21 @@ export function SignatureRecipientsDialog({
 
   async function handleConfirmSubstitute(
     targetOverride?: Recipient,
-    skipCrossPrompt?: boolean
+    skipCrossPrompt?: boolean,
+    substituteOverride?: {
+      name: string
+      email: string
+      position?: string
+      department?: string
+    }
   ) {
     const substituteTargetResolved = targetOverride ?? substituteTarget
     if (!substituteTargetResolved) return
 
-    const email = substituteEmail.trim().toLowerCase()
-    let name = substituteName.trim()
+    const email = (substituteOverride?.email ?? substituteEmail)
+      .trim()
+      .toLowerCase()
+    let name = (substituteOverride?.name ?? substituteName).trim()
 
     if (!email) {
       setSubstituteError("E-mail je povinný.")
@@ -1972,8 +2049,10 @@ export function SignatureRecipientsDialog({
       return
     }
 
-    let position: string | undefined = substitutePosition
-    let department: string | undefined = substituteDepartment
+    let position: string | undefined =
+      substituteOverride?.position ?? substitutePosition
+    let department: string | undefined =
+      substituteOverride?.department ?? substituteDepartment
 
     if (!name) {
       const resolved = await lookupEmployeeByEmail(email)
@@ -1990,9 +2069,9 @@ export function SignatureRecipientsDialog({
     const behalfLabel = agendaLabel
       ? `${substituteTargetResolved.name} — ${agendaLabel}`
       : substituteTargetResolved.name
-    const candidateKey = entryIdentityKey({ email, behalfLabel })
+    const matchIdentity = recipientIdentityKey({ email, behalfLabel })
     const existingMatch = recipients.find(
-      (r) => entryIdentityKey(r) === candidateKey
+      (r) => recipientIdentityKey(r) === matchIdentity
     )
     if (existingMatch && !existingMatch.revokedAt) {
       setSubstituteError("Tento náhradník už je v seznamu.")
@@ -2007,16 +2086,13 @@ export function SignatureRecipientsDialog({
       (r) =>
         !r.revokedAt &&
         (entryIdentityKey(r) === targetKey ||
-          // Role karta (vedoucí/sekce B/sekce C) používá svůj vlastní
-          // `roleKey`, ne id skutečné karty – ověřit i shodu podle e-mailu,
-          // ať se nevytvoří druhá "duchová" karta téže osoby navíc.
           (!r.behalfLabel &&
             !r.substituteForKey &&
             r.email.trim().toLowerCase() === targetEmailNormalized))
     )
 
     const newRecipient: Recipient = {
-      id: generateRecipientId(),
+      id: existingMatch?.id ?? generateRecipientId(),
       name: name || email,
       email,
       ...(position ? { position } : {}),
@@ -2025,11 +2101,14 @@ export function SignatureRecipientsDialog({
       rowKeys: substituteTargetResolved.rowKeys ?? [],
       substituteForKey: targetKey,
     }
+    const newRecipientKey = entryIdentityKey(newRecipient)
 
     setRecipients((prev) => {
       const next = existingMatch
         ? prev.map((r) =>
-            entryIdentityKey(r) === candidateKey ? newRecipient : r
+            entryIdentityKey(r) === entryIdentityKey(existingMatch)
+              ? newRecipient
+              : r
           )
         : [...prev, newRecipient]
 
@@ -2052,7 +2131,7 @@ export function SignatureRecipientsDialog({
       return [...next, originalRecipient]
     })
     setSelectedKeys((prev) => {
-      const next = new Set(prev).add(candidateKey)
+      const next = new Set(prev).add(newRecipientKey)
       if (!targetExists) next.add(targetKey)
       return next
     })
@@ -2066,14 +2145,16 @@ export function SignatureRecipientsDialog({
       setSubstituteEmail("")
       setSubstituteError(null)
     } else {
-      finishSubstitute(substituteTargetResolved, name || email)
+      finishSubstitute(substituteTargetResolved, {
+        name: name || email,
+        email,
+        position,
+        department,
+      })
     }
   }
 
   function requestReplace(target: Recipient, roleKey?: string) {
-    // Role karty (vedoucí/sekce B/sekce C) mají zástup evidovaný pod svým
-    // vlastním `roleKey`, ne pod id skutečné karty – bez téhle výjimky by
-    // appka nepoznala, že zástup u role existuje, a výměnu by povolila.
     const key = roleKey
       ? entryIdentityKey({ id: roleKey, email: target.email })
       : entryIdentityKey(target)
@@ -2286,17 +2367,26 @@ export function SignatureRecipientsDialog({
 
   function requestAddPerson(
     row: AgendaRow,
-    prefill?: { name: string; email: string }
+    prefill?: {
+      name: string
+      email: string
+      position?: string
+      department?: string
+    }
   ) {
     setAddPersonRowKey(row.key)
     setAddPersonRowKeys(row.rowKeys ?? [])
     setAddPersonName(prefill?.name ?? "")
     setAddPersonEmail(prefill?.email ?? "")
+    setAddPersonPosition(prefill?.position ?? "")
+    setAddPersonDepartment(prefill?.department ?? "")
     setAddPersonError(null)
   }
 
   function cancelAddPerson() {
     setAddPersonRowKey(null)
+    setAddPersonPosition("")
+    setAddPersonDepartment("")
     setAddPersonError(null)
   }
 
@@ -2309,10 +2399,6 @@ export function SignatureRecipientsDialog({
       department?: string
     }
   ) {
-    // Karta se váže na KONKRÉTNÍ řádek agendy (row), ne na e-mail – i když
-    // má stejný e-mail jako jiná karta, zůstávají nezávislé. Pokud už tento
-    // řádek svůj záznam má (znovu-potvrzení), upravíme ten; jinak vznikne
-    // nová, vlastní karta.
     const existingForRow = row.recipients[0]
 
     if (existingForRow) {
@@ -2376,22 +2462,18 @@ export function SignatureRecipientsDialog({
       return
     }
 
-    let position: string | undefined
-    let department: string | undefined
+    let position: string | undefined = addPersonPosition.trim() || undefined
+    let department: string | undefined = addPersonDepartment.trim() || undefined
 
-    if (!name) {
+    if (!name || !position || !department) {
       const resolved = await lookupEmployeeByEmail(email)
       if (resolved) {
-        name = resolved.name
-        position = resolved.position
-        department = resolved.department
+        if (!name) name = resolved.name
+        if (!position) position = resolved.position
+        if (!department) department = resolved.department
       }
     }
 
-    // Karta se váže na konkrétní řádek agendy, ne na e-mail – vždy vznikne
-    // nová, vlastní karta, i kdyby měla stejný e-mail jako jiná karta.
-    // Jediná skutečná kolize je, pokud je ten e-mail už použit jako
-    // zastupující/zastupovaný – v tom případě je potřeba to vyřešit tam.
     const hasActiveBehalfCollision = recipients.some(
       (r) =>
         !r.revokedAt &&
@@ -2422,6 +2504,8 @@ export function SignatureRecipientsDialog({
     setAddPersonRowKey(null)
     setAddPersonName("")
     setAddPersonEmail("")
+    setAddPersonPosition("")
+    setAddPersonDepartment("")
     setAddPersonError(null)
   }
 
@@ -2435,6 +2519,8 @@ export function SignatureRecipientsDialog({
       })
     )
     setAddPersonEmail(employee.email ?? "")
+    setAddPersonPosition(employee.positionName ?? "")
+    setAddPersonDepartment(employee.department ?? "")
     setAddPersonError(null)
   }
 
@@ -2644,9 +2730,6 @@ export function SignatureRecipientsDialog({
       setRecipients(updatedRecipients)
       setSendErrors(nextSendErrors)
 
-      // I karta, u které se odeslání nepodařilo, se musí uložit (jako
-      // nepotvrzená) – naposledy zadané jméno/e-mail se nikdy nesmí ztratit
-      // jen proto, že pozvánka zrovna neprošla.
       const recipientsToPersist = updatedRecipients.filter(
         (r) => r.invitedAt || r.revokedAt || inviteKeys.has(entryIdentityKey(r))
       )
@@ -2667,6 +2750,7 @@ export function SignatureRecipientsDialog({
               resultByKey.get(entryIdentityKey(r))?.status === "fulfilled"
           )
 
+          const notifiedOriginalPairs = new Set<string>()
           for (const substitute of newlySentSubstitutes) {
             const original = substitute.substituteForKey
               ? resolveOriginalBySubstituteKey(substitute.substituteForKey)
@@ -2678,6 +2762,9 @@ export function SignatureRecipientsDialog({
             ) {
               continue
             }
+            const pairKey = `${original.email.trim().toLowerCase()}::${substitute.email.trim().toLowerCase()}`
+            if (notifiedOriginalPairs.has(pairKey)) continue
+            notifiedOriginalPairs.add(pairKey)
 
             try {
               await fetch(
@@ -2691,33 +2778,7 @@ export function SignatureRecipientsDialog({
                     originalBehalfLabel: original.behalfLabel,
                     substituteEmail: substitute.email,
                     substituteBehalfLabel: substitute.behalfLabel,
-                  }),
-                }
-              )
-            } catch {}
-          }
-
-          const newlyRevokedSubstitutes = toRevoke.filter(
-            (r) => r.substituteForKey
-          )
-          for (const substitute of newlyRevokedSubstitutes) {
-            const original = substitute.substituteForKey
-              ? resolveOriginalBySubstituteKey(substitute.substituteForKey)
-              : undefined
-            if (!original) continue
-
-            try {
-              await fetch(
-                `/api/odchody/${offboardingId}/exit-checklist/signature-substitute`,
-                {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    action: "remove",
-                    originalEmail: original.email,
-                    originalName: original.name,
-                    originalBehalfLabel: original.behalfLabel,
-                    substituteEmail: substitute.email,
+                    substituteForKey: substitute.substituteForKey,
                     substituteName: substitute.name,
                     substitutePosition: substitute.position,
                     substituteDepartment: substitute.department,
@@ -2993,11 +3054,6 @@ export function SignatureRecipientsDialog({
       roleBoundKeys.add(entryIdentityKey(recipient))
     }
   }
-  // Role vedoucí/sekce B/sekce C mají i svou vlastní, na e-mailu nezávislou
-  // identitu (viz `roleKey` v `getCardRoleFields`) – zástup vytvořený na
-  // jedné z těchto karet se musí vždy vyloučit z "Přidaní mimo běžnou
-  // agendu" a zobrazit přímo pod tou kartou, i když dvě role mají dnes
-  // stejný e-mail (např. sekce C ve výchozím stavu = vedoucí odboru).
   roleBoundKeys.add(entryIdentityKey({ id: "manager", email: "" }))
   roleBoundKeys.add(entryIdentityKey({ id: "sectionB", email: "" }))
   roleBoundKeys.add(entryIdentityKey({ id: "sectionC", email: "" }))
@@ -3390,17 +3446,9 @@ export function SignatureRecipientsDialog({
     onReplace?: () => void
     substituteRoleKey?: string
     emptyStateMessage?: string
-    // Stabilní identita ROLE (vedoucí/sekce B/sekce C), nezávislá na
-    // e-mailu – sekce C je dnes ve výchozím stavu vedoucí odboru, ale je to
-    // jiná role a zastoupení vytvořené na jedné kartě se nesmí objevit pod
-    // druhou jen proto, že mají stejný e-mail.
     roleKey?: string
+    rowKeys?: string[]
   }) {
-    const isConfirmed = hasExistingList && !fields.dirty
-    const cardStateClass = isConfirmed
-      ? "border-emerald-300 bg-emerald-50"
-      : "border-border bg-muted/30"
-
     if (fields.editing) {
       return (
         <div className="w-full space-y-1.5 rounded-md border border-dashed bg-muted/30 p-2 sm:w-72">
@@ -3483,10 +3531,6 @@ export function SignatureRecipientsDialog({
       )
     }
 
-    // Karta role (vedoucí/sekce B/sekce C/KITT6) má svůj vlastní draft stav
-    // (resp*), oddělený od pole `recipients` – zaškrtávátko se ale řídí
-    // stejným `selectedKeys`, takže klíč musí odpovídat skutečnému záznamu
-    // v `recipients` (včetně jeho `id`), jinak se checkbox nikdy neshoduje.
     const matchingRecipient = fields.offerSelection
       ? activeRecipients.find(
           (r) =>
@@ -3501,11 +3545,16 @@ export function SignatureRecipientsDialog({
     const selectionChecked = selectionKey
       ? selectedKeys.has(selectionKey)
       : false
+    const willBeRemoved =
+      (Boolean(matchingRecipient?.invitedAt) && !selectionChecked) ||
+      (selectionKey ? pendingRemovalKeys.has(selectionKey) : false)
+    const isConfirmed = hasExistingList && !fields.dirty && !willBeRemoved
+    const cardStateClass = willBeRemoved
+      ? "border-red-300 bg-red-50"
+      : isConfirmed
+        ? "border-emerald-300 bg-emerald-50"
+        : "border-border bg-muted/30"
 
-    // Klíč pro zastoupení téhle role – pokud má karta `roleKey` (vedoucí/
-    // sekce B/sekce C), použije se ten (nezávislý na e-mailu), jinak se
-    // spadne zpět na e-mail (karty bez roleKey, dnes jen KITT6, který
-    // zastoupení nenabízí).
     const substituteOwnerKey = fields.roleKey
       ? entryIdentityKey({ id: fields.roleKey, email: fields.email })
       : entryIdentityKey({ email: fields.email })
@@ -3559,7 +3608,14 @@ export function SignatureRecipientsDialog({
                 )}
               </div>
             </div>
-            {isConfirmed ? (
+            {willBeRemoved ? (
+              <Badge
+                variant="outline"
+                className="shrink-0 border-red-300 bg-red-100 text-[10px] text-red-800"
+              >
+                Bude odebráno
+              </Badge>
+            ) : isConfirmed ? (
               <Badge
                 variant="outline"
                 className="shrink-0 border-emerald-300 bg-emerald-100 text-[10px] text-emerald-800"
@@ -3615,6 +3671,9 @@ export function SignatureRecipientsDialog({
                     ...(fields.department
                       ? { department: fields.department }
                       : {}),
+                    ...(fields.rowKeys?.length
+                      ? { rowKeys: fields.rowKeys }
+                      : {}),
                   })
                   setSubstituteName("")
                   setSubstituteEmail("")
@@ -3649,37 +3708,93 @@ export function SignatureRecipientsDialog({
               </Button>
             )}
           </div>
-          {linkedSubstitute && (
-            <div className="mt-2 flex items-start justify-between gap-2 rounded-md border border-purple-200 bg-purple-50 p-2">
-              <div className="min-w-0 text-left">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-purple-700">
-                  Zástup{!linkedSubstitute.invitedAt ? " – nepotvrzeno" : ""}
-                </p>
-                <p className="whitespace-nowrap text-sm font-medium text-purple-900">
-                  {linkedSubstitute.name}
-                </p>
-                <p className="overflow-x-auto whitespace-nowrap font-mono text-xs text-purple-700">
-                  {linkedSubstitute.email}
-                </p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-7 shrink-0 gap-1 text-xs"
-                disabled={removalLocked && Boolean(linkedSubstitute.invitedAt)}
-                title={
-                  removalLocked && Boolean(linkedSubstitute.invitedAt)
-                    ? removalLockedReason
-                    : undefined
-                }
-                onClick={() => cancelSubstitute(linkedSubstitute)}
-              >
-                <Repeat className="size-3" />
-                Zrušit
-              </Button>
-            </div>
-          )}
+          {linkedSubstitute &&
+            (() => {
+              const linkedSubstituteKey = entryIdentityKey(linkedSubstitute)
+              const linkedSubstituteChecked =
+                selectedKeys.has(linkedSubstituteKey)
+              const linkedSubstituteWillBeRemoved =
+                Boolean(linkedSubstitute.invitedAt) && !linkedSubstituteChecked
+              const linkedSubstituteBoxClass = linkedSubstituteWillBeRemoved
+                ? "border-red-300 bg-red-50"
+                : "border-purple-200 bg-purple-50"
+              const linkedSubstituteLabelClass = linkedSubstituteWillBeRemoved
+                ? "text-red-700"
+                : "text-purple-700"
+              const linkedSubstituteNameClass = linkedSubstituteWillBeRemoved
+                ? "text-red-900"
+                : "text-purple-900"
+              return (
+                <div
+                  className={`mt-2 flex items-start justify-between gap-2 rounded-md border p-2 ${linkedSubstituteBoxClass}`}
+                >
+                  <div className="flex min-w-0 items-start gap-2">
+                    {selectionVisible && (
+                      <Checkbox
+                        className="mt-0.5 size-3.5 shrink-0 bg-white"
+                        checked={linkedSubstituteChecked}
+                        disabled={
+                          removalLocked && Boolean(linkedSubstitute.invitedAt)
+                        }
+                        title={
+                          removalLocked && Boolean(linkedSubstitute.invitedAt)
+                            ? removalLockedReason
+                            : undefined
+                        }
+                        onCheckedChange={() =>
+                          toggleSelected(linkedSubstituteKey)
+                        }
+                      />
+                    )}
+                    <div className="min-w-0 text-left">
+                      <p
+                        className={`text-[10px] font-semibold uppercase tracking-wide ${linkedSubstituteLabelClass}`}
+                      >
+                        {linkedSubstituteWillBeRemoved
+                          ? "Zástup – bude odebrán"
+                          : `Zástup${!linkedSubstitute.invitedAt ? " – nepotvrzeno" : ""}`}
+                      </p>
+                      <p
+                        className={`whitespace-nowrap text-sm font-medium ${linkedSubstituteNameClass}`}
+                      >
+                        {linkedSubstitute.name}
+                      </p>
+                      <p className="overflow-x-auto whitespace-nowrap font-mono text-xs text-purple-700">
+                        {linkedSubstitute.email}
+                      </p>
+                      {linkedSubstitute.position && (
+                        <p className="whitespace-nowrap text-[11px] text-purple-700">
+                          {linkedSubstitute.position}
+                        </p>
+                      )}
+                      {linkedSubstitute.department && (
+                        <p className="whitespace-nowrap text-[11px] text-purple-700">
+                          {linkedSubstitute.department}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 shrink-0 gap-1 border-gray-300 bg-white text-xs hover:bg-gray-50"
+                    disabled={
+                      removalLocked && Boolean(linkedSubstitute.invitedAt)
+                    }
+                    title={
+                      removalLocked && Boolean(linkedSubstitute.invitedAt)
+                        ? removalLockedReason
+                        : undefined
+                    }
+                    onClick={() => cancelSubstitute(linkedSubstitute)}
+                  >
+                    <Repeat className="size-3" />
+                    Zrušit
+                  </Button>
+                </div>
+              )
+            })()}
         </div>
         {renderSubstituteFormFor(substituteOwnerKey)}
         {fields.roleKey === "manager" &&
@@ -3712,6 +3827,7 @@ export function SignatureRecipientsDialog({
           offerSubstitute: true,
           offerSelection: true,
           roleKey: "manager",
+          rowKeys: ["handoverProtocol"],
           dirty: managerCardDirty,
           onReplace: managerRecipient
             ? () => requestReplace(managerRecipient, "manager")
@@ -3958,7 +4074,6 @@ export function SignatureRecipientsDialog({
   function renderSingleAssignee(
     r: Recipient,
     isEmployeeRow = false,
-    onRemoved?: () => void,
     representedLabel?: string
   ) {
     const key = entryIdentityKey(r)
@@ -3971,7 +4086,8 @@ export function SignatureRecipientsDialog({
       !r.substituteForKey &&
       !r.behalfLabel &&
       !substitute
-    const willBeRemoved = Boolean(r.invitedAt) && !checked
+    const willBeRemoved =
+      (Boolean(r.invitedAt) && !checked) || pendingRemovalKeys.has(key)
     const isConfirmedSubstitute = Boolean(r.behalfLabel) && Boolean(r.invitedAt)
     const isConfirmed = Boolean(r.invitedAt) && !willBeRemoved
     const cardStateClass = willBeRemoved
@@ -4060,7 +4176,7 @@ export function SignatureRecipientsDialog({
               type="button"
               size="sm"
               variant="outline"
-              className="h-7 gap-1 text-xs"
+              className="h-7 gap-1 border-gray-300 bg-white text-xs hover:bg-gray-50"
               disabled={removeDisabled}
               title={removeDisabled ? removalLockedReason : undefined}
               onClick={() => cancelSubstitute(r)}
@@ -4217,7 +4333,19 @@ export function SignatureRecipientsDialog({
                 {!isEmployeeRow &&
                   !r.substituteForKey &&
                   !r.behalfLabel &&
-                  !substitute && (
+                  !substitute &&
+                  (pendingRemovalKeys.has(key) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 bg-background text-xs"
+                      onClick={() => unmarkPendingRemoval(key)}
+                    >
+                      <Repeat className="size-3" />
+                      Vrátit zpět
+                    </Button>
+                  ) : (
                     <Button
                       type="button"
                       size="icon"
@@ -4230,19 +4358,18 @@ export function SignatureRecipientsDialog({
                           toggleSelected(key)
                         } else {
                           requestRemovePending(r)
-                          onRemoved?.()
                         }
                       }}
                     >
                       <Trash2 className="size-3" />
                     </Button>
-                  )}
+                  ))}
                 {substitute ? (
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-7 gap-1 bg-background text-xs"
+                    className="h-7 gap-1 border-gray-300 bg-white text-xs hover:bg-gray-50"
                     onClick={() => cancelSubstitute(substitute)}
                   >
                     <Repeat className="size-3" />
@@ -4404,11 +4531,8 @@ export function SignatureRecipientsDialog({
               key={entryIdentityKey(r)}
               className="flex flex-col items-stretch gap-2"
             >
-              {renderSingleAssignee(r, isEmployeeRow, () =>
-                requestAddPerson(row)
-              )}
-              {substitute &&
-                renderSingleAssignee(substitute, false, undefined, r.name)}
+              {renderSingleAssignee(r, isEmployeeRow)}
+              {substitute && renderSingleAssignee(substitute, false, r.name)}
             </div>
           )
         })}
@@ -4438,6 +4562,18 @@ export function SignatureRecipientsDialog({
                 setAddPersonError(null)
               }}
               placeholder="email@praha6.cz"
+              className="h-7 py-1 text-xs"
+            />
+            <Input
+              value={addPersonPosition}
+              onChange={(e) => setAddPersonPosition(e.target.value)}
+              placeholder="Funkce"
+              className="h-7 py-1 text-xs"
+            />
+            <Input
+              value={addPersonDepartment}
+              onChange={(e) => setAddPersonDepartment(e.target.value)}
+              placeholder="Odbor/oddělení"
               className="h-7 py-1 text-xs"
             />
             {addPersonError && (

@@ -17,6 +17,7 @@ import { recipientIdentityKey } from "@/lib/exit-checklist-recipient-key"
 import {
   EXIT_CHECKLIST_MANAGER_ROLE_NOTE,
   EXIT_CHECKLIST_SECTION_B_ROLE_NOTE,
+  EXIT_CHECKLIST_SECTION_C_ROLE_NOTE,
 } from "@/lib/exit-checklist-role-notes"
 import { canAdminExitChecklist } from "@/lib/rbac"
 import { getSession } from "@/lib/session"
@@ -110,6 +111,9 @@ export async function POST(
   const substituteDepartmentDirect = cleanText(
     (body as Record<string, unknown>).substituteDepartment
   )
+  const substituteForKeyDirect = cleanText(
+    (body as Record<string, unknown>).substituteForKey
+  )
 
   if (!originalEmail || !substituteEmail) {
     return NextResponse.json(
@@ -157,17 +161,37 @@ export async function POST(
     const removalManagerEmail = cleanText(
       removalHeader.managerEmail
     ).toLowerCase()
+    const removalManagerName = cleanText(removalHeader.managerName)
+    const removalManagerPosition = cleanText(removalHeader.managerPosition)
+    const removalManagerDepartment = cleanText(removalHeader.managerDepartment)
     const removalSectionBHeader = getHeaderObject(
       removalHeader.sectionBResponsible
     )
     const removalSectionBEmail = cleanText(
       removalSectionBHeader.email
     ).toLowerCase()
-    const removalRoleNote =
-      originalEmail === removalManagerEmail
-        ? EXIT_CHECKLIST_MANAGER_ROLE_NOTE
-        : originalEmail === removalSectionBEmail
-          ? EXIT_CHECKLIST_SECTION_B_ROLE_NOTE
+    const removalSectionCHeader = getHeaderObject(
+      removalHeader.sectionCResponsible
+    )
+    const removalSectionCEmail = cleanText(
+      removalSectionCHeader.email
+    ).toLowerCase()
+    const removalIsManager = originalEmail === removalManagerEmail
+    const removalIsSectionB = originalEmail === removalSectionBEmail
+    const removalIsSectionC =
+      Boolean(removalSectionCEmail) &&
+      originalEmail === removalSectionCEmail &&
+      !removalIsManager
+    const removalSectionCDiverged =
+      Boolean(removalManagerEmail) &&
+      Boolean(removalSectionCEmail) &&
+      removalSectionCEmail !== removalManagerEmail
+    const removalRoleNote = removalIsManager
+      ? EXIT_CHECKLIST_MANAGER_ROLE_NOTE
+      : removalIsSectionB
+        ? EXIT_CHECKLIST_SECTION_B_ROLE_NOTE
+        : removalIsSectionC
+          ? EXIT_CHECKLIST_SECTION_C_ROLE_NOTE
           : null
 
     const removalEmployeeName = [
@@ -248,16 +272,22 @@ export async function POST(
     const removalOriginalPendingItems = resolveExitChecklistPendingItems({
       isEmployee:
         originalEmail === (offboardingForRemoval.userEmail ?? "").toLowerCase(),
-      isManager: originalEmail === removalManagerEmail,
-      isSectionB: originalEmail === removalSectionBEmail,
+      isManager: removalIsManager,
+      isSectionB: removalIsSectionB,
+      isSectionC: removalIsSectionC,
+      sectionCDiverged: removalSectionCDiverged,
+      ignoreSignedStatus: true,
       rowKeys: removalOriginalRecipient?.rowKeys ?? [],
       ...removalCommonPendingArgs,
     })
 
     const removalSubstituteObligations = resolveExitChecklistPendingItems({
       isEmployee: false,
-      isManager: false,
-      isSectionB: false,
+      isManager: removalIsManager,
+      isSectionB: removalIsSectionB,
+      isSectionC: removalIsSectionC,
+      sectionCDiverged: removalSectionCDiverged,
+      ignoreSignedStatus: true,
       rowKeys: removalSubstituteRecipient?.rowKeys ?? [],
       ...removalCommonPendingArgs,
     })
@@ -288,8 +318,14 @@ export async function POST(
       try {
         await sendBehalfSignatureEmail({
           to: substituteEmail,
-          behalfOfName: originalName || originalEmail,
+          behalfOfName: removalIsManager
+            ? removalManagerName || originalName || originalEmail
+            : originalName || originalEmail,
           behalfOfRole: "",
+          behalfOfPosition: removalIsManager ? removalManagerPosition : null,
+          behalfOfDepartment: removalIsManager
+            ? removalManagerDepartment
+            : null,
           roleNote:
             removalRoleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE
               ? EXIT_CHECKLIST_MANAGER_ROLE_NOTE
@@ -364,7 +400,9 @@ export async function POST(
       recipient &&
       typeof recipient === "object" &&
       recipientIdentityKey(recipient as { email: string }) === originalKey
-  ) as { name?: string; email?: string } | undefined
+  ) as { name?: string; email?: string; invitedAt?: string } | undefined
+
+  const isFirstInvite = !original?.invitedAt
 
   const substitute = existingRecipients.find(
     (recipient) =>
@@ -402,11 +440,23 @@ export async function POST(
     ]
   }
 
+  const substituteForKeyToAssign = substituteForKeyDirect || originalKey
+
   const updatedRecipients = recipientsWithOriginal.map((recipient) =>
     recipient &&
     typeof recipient === "object" &&
     recipientIdentityKey(recipient as { email: string }) === substituteKey
-      ? { ...recipient, substituteForKey: originalKey }
+      ? {
+          ...recipient,
+          substituteForKey: substituteForKeyToAssign,
+          ...(substituteNameDirect ? { name: substituteNameDirect } : {}),
+          ...(substitutePositionDirect
+            ? { position: substitutePositionDirect }
+            : {}),
+          ...(substituteDepartmentDirect
+            ? { department: substituteDepartmentDirect }
+            : {}),
+        }
       : recipient
   )
 
@@ -453,12 +503,21 @@ export async function POST(
       const sectionBEmail = cleanText(
         sectionBResponsibleHeader.email
       ).toLowerCase()
+      const sectionCResponsibleHeader = getHeaderObject(
+        header.sectionCResponsible
+      )
+      const sectionCEmail = cleanText(
+        sectionCResponsibleHeader.email
+      ).toLowerCase()
       const roleNote =
         originalEmailNormalized === managerEmail
           ? EXIT_CHECKLIST_MANAGER_ROLE_NOTE
           : originalEmailNormalized === sectionBEmail
             ? EXIT_CHECKLIST_SECTION_B_ROLE_NOTE
-            : null
+            : Boolean(sectionCEmail) &&
+                originalEmailNormalized === sectionCEmail
+              ? EXIT_CHECKLIST_SECTION_C_ROLE_NOTE
+              : null
 
       await sendSignatureSubstituteNoticeEmail({
         to: original.email ?? originalEmail,
@@ -467,10 +526,13 @@ export async function POST(
         employeeDepartment: offboarding.department,
         employmentEndDate,
         signUrl,
-        substituteName: substitute.name || substituteEmail,
-        substitutePosition: substitute.position,
-        substituteDepartment: substitute.department,
+        substituteName:
+          substituteNameDirect || substitute.name || substituteEmail,
+        substitutePosition: substitutePositionDirect || substitute.position,
+        substituteDepartment:
+          substituteDepartmentDirect || substitute.department,
         roleNote,
+        isFirstInvite,
       })
     } catch (error) {
       console.error(

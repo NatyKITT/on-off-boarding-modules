@@ -806,7 +806,11 @@ kartě, agendě ani zastoupení – zaměstnanec smí podepsat jen svůj
 vlastní podpis v hlavičce. Stejně funguje i karta vedoucího – pokud
 nemá vyplněnou funkci a odbor, appka se je pokusí sama dohledat v EOS
 podle jména nebo e-mailu, a to už při otevření okna, nejen při
-uložení jeho karty. Obě karty appka po celou dobu práce s oknem
+uložení jeho karty. Vedoucího lze i v hlavním formuláři výstupního
+listu (ne jen v tomto okně) zadat zcela ručně, bez výběru z EOS –
+i tam jsou k dispozici pole Funkce a Odbor/oddělení, aby appka
+nezůstala bez těchto údajů, pokud se vedoucí v EOS nedohledá. Obě
+karty appka po celou dobu práce s oknem
 rozpozná podle jejich trvalé identity, ne podle právě napsaného
 e-mailu – úprava se tak nikdy neuloží jako nová karta „mimo běžnou
 agendu" a nezmizí jí zaškrtnutí.
@@ -829,13 +833,20 @@ Odsud jde:
   „Nemáte přístup k podpisu tohoto výstupního listu. Pokud je něco
   v nepořádku, kontaktujte Personální oddělení." Odebraný člověk se
   nemaže, jen se přesune do části **„Zrušení příjemci"** níže,
-  s poznámkou, kdy byl zrušen.
+  s poznámkou, kdy byl zrušen. Kliknutí na „Odebrat" kartu nikdy
+  nesmaže okamžitě – karta zčervená s badgem **„Bude odebráno"** a
+  zůstane viditelná, dokud okno neuložíte; do té doby lze odebrání
+  vzít zpět tlačítkem **„Vrátit zpět"**.
 - **kdykoli vrátit** zrušeného člověka zpět tlačítkem **„Vrátit"** –
   obnoví se mu právo podepisovat a znovu mu budou chodit připomínky,
   ale **nová pozvánka se mu neposílá**.
 - **přidat nového příjemce** (ručně, nebo tlačítkem „Vybrat ze
-  zaměstnanců") – tomu se rovnou odešle nová pozvánka k podpisu a
-  přidá se do seznamu. Pokud e-mail, který zadáváte (nebo na který
+  zaměstnanců") – formulář má kromě jména a e-mailu i pole Funkce a
+  Odbor/oddělení (při výběru ze zaměstnanců se předvyplní automaticky,
+  jinak je lze doplnit ručně), aby tyto údaje nezůstaly prázdné ani
+  v navazujících e-mailech. Nově přidanému se rovnou odešle nová
+  pozvánka k podpisu a přidá se do seznamu. Pokud e-mail, který
+  zadáváte (nebo na který
   přepíšete e-mail u existující karty), už v seznamu je u jiné agendy,
   appka agendu k té osobě **přiřadí navíc** místo aby uložení
   zablokovala – jedna osoba tak může mít na starosti libovolný počet
@@ -858,10 +869,14 @@ Odsud jde:
   vytvořené – i když má vedoucí odboru, sekce B a sekce C zrovna
   stejný e-mail (např. sekce C ve výchozím stavu = vedoucí odboru),
   appka tyto role rozlišuje a zastoupení jedné se neobjeví u druhé.
+  Pokud je sekce C zrovna propojená s vedoucím a stejná osoba tak
+  zastupuje obě role zároveň, appka i tak pošle zástupci i vedoucímu
+  jen jeden e-mail s kompletní sečtenou agendou – ne dva.
 - **zrušit zastoupení** u konkrétního zástupce – ten ztratí právo
   podepisovat v zastoupení (zbytek jeho případných rolí se nemění) a
   zastupovaná osoba dostane e-mail se stejnou tabulkou, že její
-  zastoupení bylo zrušeno a může si vybavit podpis sama.
+  zastoupení bylo zrušeno a může si vybavit podpis sama; i zde platí,
+  že propojené zastoupení vedoucího a sekce C vyvolá jen jeden e-mail.
 - Úprava jména/e-mailu u karty (tlačítko „Upravit") se vždy jen
   zaškrtne/vybere a čeká na potvrzení hlavním tlačítkem – ani u osoby,
   která už má odeslanou pozvánku, se nic neuloží okamžitě.

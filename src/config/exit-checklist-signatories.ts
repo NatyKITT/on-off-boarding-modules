@@ -4,6 +4,13 @@ export type ExitChecklistSignatory = {
   rowKeys: string[]
 }
 
+const EXIT_CHECKLIST_TEST_EMAIL = "natalie.peresoljak@kitt6.cz"
+const isProductionEnv = process.env.NODE_ENV === "production"
+
+function signatoryEmail(prodEmail: string): string {
+  return isProductionEnv ? prodEmail : EXIT_CHECKLIST_TEST_EMAIL
+}
+
 export const EXIT_CHECKLIST_SIGNATORIES: ExitChecklistSignatory[] = [
   {
     name: "Marek Tolde (SNEO a.s.)",
@@ -22,7 +29,7 @@ export const EXIT_CHECKLIST_SIGNATORIES: ExitChecklistSignatory[] = [
   },
   {
     name: "Bc. Martin Rokos (vedoucí Odd. spisové služby, Kancelář tajemníka)",
-    emails: ["mrokos@praha6.cz"],
+    emails: [signatoryEmail("mrokos@praha6.cz")],
     rowKeys: ["centralRegistry"],
   },
   {
@@ -52,7 +59,7 @@ export const EXIT_CHECKLIST_SIGNATORIES: ExitChecklistSignatory[] = [
   },
   {
     name: "Vladimír Šuvarina (ředitel KITT6)",
-    emails: ["vsuvarina@praha6.cz"],
+    emails: [signatoryEmail("vsuvarina@praha6.cz")],
     rowKeys: ["phoneCosts", "itEquipment", "espis"],
   },
   {

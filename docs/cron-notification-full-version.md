@@ -200,8 +200,12 @@ v okamžicích **14, 7, 5, 3, 2, 1 a 0 dní** před plánovaným koncem:
   zastoupení za vedoucího se posuzuje úplně stejně jako vedoucí sám
   (musí podepsat hlavičku i sekci C), zaměstnanec podle svého
   hlavičkového podpisu, vedoucí podle hlavičky **a** podpisu sekce C
-  zároveň (`managerHasSigned` – dřív se kontrolovala jen hlavička),
-  odpovědná osoba za sekci B podle podpisu vydávajícího v sekci B,
+  zároveň (`managerHasSigned` – dřív se kontrolovala jen hlavička) –
+  **pokud byla sekce C přiřazena jiné konkrétní osobě než vedoucímu**,
+  vedoucí (a jeho zástup) sekci C už nepočítá do své agendy ani v
+  e-mailu, protože ji v tu chvíli vyřizuje a podepisuje výhradně ta
+  nově přiřazená osoba (a případně jen její vlastní zástup), odpovědná
+  osoba za sekci B podle podpisu vydávajícího v sekci B,
   funkční signatáři (SNEO, spisová služba, mzdová účtárna...) podle
   svých konkrétních řádků výstupního listu (uložené u nich jako
   `rowKeys`) – pokud má někdo přiřazeno víc řádků, musí mít podepsané

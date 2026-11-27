@@ -973,6 +973,13 @@ export function sanitizeSignatureRecipientsForResponse(
     .filter((item) => item.name && item.email)
 }
 
+const EXIT_CHECKLIST_TEST_CONTACT_EMAIL = "natalie.peresoljak@kitt6.cz"
+const isProductionEnv = process.env.NODE_ENV === "production"
+
+function defaultContactEmail(prodEmail: string): string {
+  return isProductionEnv ? prodEmail : EXIT_CHECKLIST_TEST_CONTACT_EMAIL
+}
+
 const DEFAULT_SECTION_B_RESPONSIBLE: ExitChecklistResponsiblePerson = {
   name: "Ing. Martina Krýzová",
   position: "vedoucí Oddělení vnitřní správy",
@@ -984,21 +991,21 @@ const DEFAULT_KITT6_OPTION_CONTACT: ExitChecklistResponsiblePerson = {
   name: "Vladimír Šuvarina",
   position: "ředitel KITT6",
   department: "KITT6",
-  email: "vsuvarina@praha6.cz",
+  email: defaultContactEmail("vsuvarina@praha6.cz"),
 }
 
 const DEFAULT_SPISOVKA_CONTACT_1: ExitChecklistResponsiblePerson = {
   name: "Bc. Martin Rokos",
   position: "vedoucí Oddělení spisové služby",
   department: "Kancelář tajemníka",
-  email: "mrokos@praha6.cz",
+  email: defaultContactEmail("mrokos@praha6.cz"),
 }
 
 const DEFAULT_SPISOVKA_CONTACT_2: ExitChecklistResponsiblePerson = {
   name: "Eva Málková",
   position: "archivářka, Oddělení spisové služby",
   department: "Kancelář tajemníka",
-  email: "emalkova@praha6.cz",
+  email: defaultContactEmail("emalkova@praha6.cz"),
 }
 
 export function sanitizeResponsiblePersonForResponse(
@@ -1132,6 +1139,8 @@ export function resolveExitChecklistPendingItems(args: {
   isManager: boolean
   isSectionB: boolean
   isSectionC?: boolean
+  sectionCDiverged?: boolean
+  ignoreSignedStatus?: boolean
   rowKeys: string[]
   employeeSignedAt?: string | Date | null
   managerSignedAt?: string | Date | null
@@ -1145,27 +1154,47 @@ export function resolveExitChecklistPendingItems(args: {
   }>
 }): string[] {
   const result: string[] = []
+  const ignoreSigned = args.ignoreSignedStatus ?? false
 
-  if (args.isEmployee && !args.employeeSignedAt) {
+  if (args.isEmployee && (ignoreSigned || !args.employeeSignedAt)) {
     result.push("Podpis zaměstnance v hlavičce formuláře")
   }
 
-  if (args.isManager && !args.managerSignedAt) {
+  if (args.isManager && (ignoreSigned || !args.managerSignedAt)) {
     result.push("Podpis vedoucího odboru v hlavičce formuláře")
   }
 
+  if (args.isManager) {
+    const handoverProtocolItem = args.items.find(
+      (candidate) => candidate.key === "handoverProtocol"
+    )
+    if (
+      handoverProtocolItem &&
+      (ignoreSigned || !handoverProtocolItem.signedAt)
+    ) {
+      result.push(`Sekce A – ${handoverProtocolItem.obligation}`)
+    }
+  }
+
   args.rowKeys.forEach((key) => {
+    if (key === "handoverProtocol") return
     const item = args.items.find((candidate) => candidate.key === key)
-    if (item && !item.signedAt) {
+    if (item && (ignoreSigned || !item.signedAt)) {
       result.push(`Sekce A – ${item.obligation}`)
     }
   })
 
-  if ((args.isManager || args.isSectionC) && !args.handoverManagerSignedAt) {
+  if (
+    (args.isSectionC || (args.isManager && !args.sectionCDiverged)) &&
+    (ignoreSigned || !args.handoverManagerSignedAt)
+  ) {
     result.push("Sekce C – vyplnění způsobu předání agendy a podpis")
   }
 
-  if (args.isSectionB && (!args.assetsComplete || !args.issuerSignedAt)) {
+  if (
+    args.isSectionB &&
+    (ignoreSigned || !args.assetsComplete || !args.issuerSignedAt)
+  ) {
     result.push("Sekce B – vyplnění a podpis vyrovnání majetku")
   }
 
@@ -1248,10 +1277,6 @@ export function mapToExitChecklistData(
   const headerManagerDepartmentValue =
     sanitizeText(headerData.managerDepartment) || null
 
-  // Dokud ještě nebyl odeslán seznam osob k podpisu (nic není "potvrzené"),
-  // vedoucí v hlavičce výstupního listu sleduje živě vedoucího na záznamu
-  // odchodu – stejně jako e-mail zaměstnance. Po odeslání pozvánek se dál
-  // řídí jen touto hlavičkou (edituje se výhradně v dialogu Osoby k podpisu).
   const signatureListNotYetSent = !sanitizeNullableText(
     headerData.signatureRecipientsSentAt
   )
@@ -1493,10 +1518,6 @@ export class ExitChecklistTransactionError extends Error {
   }
 }
 
-// Čtení aktuálního stavu a zápis hlavičky probíhají v jedné DB transakci se
-// Serializable izolací, aby při souběžném uložení více lidí (veřejný odkaz
-// může otevřít více podepisujících najednou) nemohl jeden zápis tiše
-// přepsat druhý – při kolizi Prisma vrátí P2034 a zkusíme to znovu.
 export async function withSerializableRetry<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
   maxAttempts = 3

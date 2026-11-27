@@ -18,8 +18,14 @@ import {
   mergeSignatureRecipients,
 } from "@/lib/exit-checklist"
 import { logExitChecklistEvent } from "@/lib/exit-checklist-events"
-import { recipientIdentityKey } from "@/lib/exit-checklist-recipient-key"
-import { resolveSignatureRecipientStatus } from "@/lib/offboarding-cron-jobs"
+import {
+  recipientIdentityKey,
+  roleSubstituteKey,
+} from "@/lib/exit-checklist-recipient-key"
+import {
+  resolveBehalfOriginalInfo,
+  resolveSignatureRecipientStatus,
+} from "@/lib/offboarding-cron-jobs"
 import { canAdminExitChecklist } from "@/lib/rbac"
 import { getSession } from "@/lib/session"
 
@@ -38,12 +44,40 @@ function resolveBehalfOriginalEmail(
 ): string | null {
   if (!recipient.behalfLabel || !recipient.substituteForKey) return null
 
-  if (data.managerEmail) {
-    const managerKey = recipientIdentityKey({
-      email: data.managerEmail,
-      behalfLabel: undefined,
-    })
-    if (recipient.substituteForKey === managerKey) return data.managerEmail
+  if (
+    data.managerEmail &&
+    (recipient.substituteForKey ===
+      recipientIdentityKey({
+        email: data.managerEmail,
+        behalfLabel: undefined,
+      }) ||
+      recipient.substituteForKey === roleSubstituteKey("manager"))
+  ) {
+    return data.managerEmail
+  }
+
+  if (
+    data.sectionBResponsible?.email &&
+    (recipient.substituteForKey ===
+      recipientIdentityKey({
+        email: data.sectionBResponsible.email,
+        behalfLabel: undefined,
+      }) ||
+      recipient.substituteForKey === roleSubstituteKey("sectionB"))
+  ) {
+    return data.sectionBResponsible.email
+  }
+
+  if (
+    data.sectionCResponsible?.email &&
+    (recipient.substituteForKey ===
+      recipientIdentityKey({
+        email: data.sectionCResponsible.email,
+        behalfLabel: undefined,
+      }) ||
+      recipient.substituteForKey === roleSubstituteKey("sectionC"))
+  ) {
+    return data.sectionCResponsible.email
   }
 
   const original = data.signatureRecipients?.find(
@@ -89,6 +123,19 @@ function getHeaderObject(value: unknown): Record<string, unknown> {
 
 function normalizeEmail(value: unknown): string {
   return typeof value === "string" ? value.trim().toLowerCase() : ""
+}
+
+function groupRecipientsByEmail<
+  T extends { email: string; behalfLabel?: string },
+>(list: T[]): T[][] {
+  const groups = new Map<string, T[]>()
+  for (const recipient of list) {
+    const key = `${Boolean(recipient.behalfLabel)}::${normalizeEmail(recipient.email)}`
+    const existing = groups.get(key)
+    if (existing) existing.push(recipient)
+    else groups.set(key, [recipient])
+  }
+  return Array.from(groups.values())
 }
 
 function signatureSignedByEmail(value: unknown): string | null {
@@ -207,9 +254,6 @@ export async function POST(
       )
     }
 
-    // Zaměstnanec (odcházející) smí podepsat jen svůj vlastní podpis v
-    // hlavičce – jeho e-mail nikdy nesmí nést žádnou agendu sekce A ani
-    // zastoupení, jinak by si mohl fakticky vyplnit/podepsat něco dalšího.
     const employeeEmailNormalized = normalizeEmail(offboarding.userEmail)
     if (employeeEmailNormalized) {
       const employeeEmailMisuse = uniqueRecipients.some(
@@ -416,21 +460,36 @@ export async function POST(
       ? mapToExitChecklistData(checklistResult.off, checklistResult.checklist)
       : null
 
-    for (const recipient of newlyRevoked) {
+    for (const group of groupRecipientsByEmail(newlyRevoked)) {
+      const recipient = group[0]
       try {
-        const { roleNote, pendingItems } = data
-          ? resolveSignatureRecipientStatus(
-              data,
-              checklistResult?.off.userEmail ?? null,
-              recipient
-            )
-          : { roleNote: null, pendingItems: [] }
+        const pendingItemsSet = new Set<string>()
+        let roleNote: string | null = null
+        for (const member of group) {
+          const resolved = data
+            ? resolveSignatureRecipientStatus(
+                data,
+                checklistResult?.off.userEmail ?? null,
+                member,
+                { ignoreSignedStatus: true }
+              )
+            : { roleNote: null, pendingItems: [] }
+          resolved.pendingItems.forEach((item) => pendingItemsSet.add(item))
+          if (!roleNote && resolved.roleNote) roleNote = resolved.roleNote
+        }
+        const pendingItems = Array.from(pendingItemsSet)
 
         if (recipient.behalfLabel) {
+          const behalfOriginal = data
+            ? resolveBehalfOriginalInfo(data, recipient)
+            : null
           await sendBehalfSignatureEmail({
             to: recipient.email,
-            behalfOfName: recipient.behalfLabel,
+            behalfOfName: behalfOriginal?.name ?? recipient.behalfLabel,
             behalfOfRole: "",
+            behalfOfDisplayLabel: recipient.behalfLabel,
+            behalfOfPosition: behalfOriginal?.position ?? null,
+            behalfOfDepartment: behalfOriginal?.department ?? null,
             roleNote,
             employeeName,
             employeePosition: offboarding.positionName ?? "",
@@ -462,21 +521,35 @@ export async function POST(
     }
 
     if (signUrl) {
-      for (const recipient of newlyRestored) {
+      for (const group of groupRecipientsByEmail(newlyRestored)) {
+        const recipient = group[0]
         try {
-          const { roleNote, pendingItems } = data
-            ? resolveSignatureRecipientStatus(
-                data,
-                checklistResult?.off.userEmail ?? null,
-                recipient
-              )
-            : { roleNote: null, pendingItems: [] }
+          const pendingItemsSet = new Set<string>()
+          let roleNote: string | null = null
+          for (const member of group) {
+            const resolved = data
+              ? resolveSignatureRecipientStatus(
+                  data,
+                  checklistResult?.off.userEmail ?? null,
+                  member
+                )
+              : { roleNote: null, pendingItems: [] }
+            resolved.pendingItems.forEach((item) => pendingItemsSet.add(item))
+            if (!roleNote && resolved.roleNote) roleNote = resolved.roleNote
+          }
+          const pendingItems = Array.from(pendingItemsSet)
 
           if (recipient.behalfLabel) {
+            const behalfOriginal = data
+              ? resolveBehalfOriginalInfo(data, recipient)
+              : null
             await sendBehalfSignatureEmail({
               to: recipient.email,
-              behalfOfName: recipient.behalfLabel,
+              behalfOfName: behalfOriginal?.name ?? recipient.behalfLabel,
               behalfOfRole: "",
+              behalfOfDisplayLabel: recipient.behalfLabel,
+              behalfOfPosition: behalfOriginal?.position ?? null,
+              behalfOfDepartment: behalfOriginal?.department ?? null,
               roleNote,
               employeeName,
               employeePosition: offboarding.positionName ?? "",
@@ -507,22 +580,37 @@ export async function POST(
     }
 
     if (signUrl) {
-      for (const change of agendaChanges) {
+      for (const group of groupRecipientsByEmail(
+        agendaChanges.map((change) => change.recipient)
+      )) {
+        const recipient = group[0]
         try {
-          const recipient = change.recipient
-          const { roleNote, pendingItems } = data
-            ? resolveSignatureRecipientStatus(
-                data,
-                checklistResult?.off.userEmail ?? null,
-                recipient
-              )
-            : { roleNote: null, pendingItems: [] }
+          const pendingItemsSet = new Set<string>()
+          let roleNote: string | null = null
+          for (const member of group) {
+            const resolved = data
+              ? resolveSignatureRecipientStatus(
+                  data,
+                  checklistResult?.off.userEmail ?? null,
+                  member
+                )
+              : { roleNote: null, pendingItems: [] }
+            resolved.pendingItems.forEach((item) => pendingItemsSet.add(item))
+            if (!roleNote && resolved.roleNote) roleNote = resolved.roleNote
+          }
+          const pendingItems = Array.from(pendingItemsSet)
 
           if (recipient.behalfLabel) {
+            const behalfOriginal = data
+              ? resolveBehalfOriginalInfo(data, recipient)
+              : null
             await sendBehalfSignatureEmail({
               to: recipient.email,
-              behalfOfName: recipient.behalfLabel,
+              behalfOfName: behalfOriginal?.name ?? recipient.behalfLabel,
               behalfOfRole: "",
+              behalfOfDisplayLabel: recipient.behalfLabel,
+              behalfOfPosition: behalfOriginal?.position ?? null,
+              behalfOfDepartment: behalfOriginal?.department ?? null,
               roleNote,
               employeeName,
               employeePosition: offboarding.positionName ?? "",
@@ -553,9 +641,11 @@ export async function POST(
       }
     }
 
-    // Pokud byl odebraný/vrácený příjemce někomu zástupcem (behalfLabel),
-    // informujeme o tom i původní osobu, za kterou zastupoval.
     if (signUrl && data && checklistResult) {
+      const originalNoticeGroups = new Map<
+        string,
+        { originalEmail: string; removed: boolean; members: RecipientLike[] }
+      >()
       for (const recipient of [...newlyRevoked, ...newlyRestored]) {
         if (!recipient.behalfLabel) continue
 
@@ -563,11 +653,35 @@ export async function POST(
         if (!originalEmail) continue
 
         const removed = newlyRevoked.includes(recipient)
-        const { roleNote, pendingItems } = resolveSignatureRecipientStatus(
-          data,
-          checklistResult.off.userEmail,
-          recipient
-        )
+        const groupKey = `${removed}::${normalizeEmail(originalEmail)}`
+        const existing = originalNoticeGroups.get(groupKey)
+        if (existing) existing.members.push(recipient)
+        else
+          originalNoticeGroups.set(groupKey, {
+            originalEmail,
+            removed,
+            members: [recipient],
+          })
+      }
+
+      for (const {
+        originalEmail,
+        removed,
+        members,
+      } of originalNoticeGroups.values()) {
+        const representative = members[0]
+        const pendingItemsSet = new Set<string>()
+        let roleNote: string | null = null
+        for (const member of members) {
+          const resolved = resolveSignatureRecipientStatus(
+            data,
+            checklistResult.off.userEmail,
+            member,
+            { ignoreSignedStatus: true }
+          )
+          resolved.pendingItems.forEach((item) => pendingItemsSet.add(item))
+          if (!roleNote && resolved.roleNote) roleNote = resolved.roleNote
+        }
 
         try {
           await sendSignatureSubstituteNoticeEmail({
@@ -577,12 +691,13 @@ export async function POST(
             employeeDepartment: offboarding.department,
             employmentEndDate,
             signUrl,
-            substituteName: recipient.name,
-            substitutePosition: recipient.position,
-            substituteDepartment: recipient.department,
+            substituteName: representative.name,
+            substitutePosition: representative.position,
+            substituteDepartment: representative.department,
             roleNote,
-            pendingItems,
+            pendingItems: Array.from(pendingItemsSet),
             removed,
+            isFirstInvite: false,
           })
         } catch (error) {
           console.error(

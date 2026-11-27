@@ -1153,9 +1153,14 @@ export function ExitChecklistForm({
     !isInternalMode &&
     isVisitorOrSubstituteFor(sectionBResponsible?.email, "sectionB")
 
+  const sectionCDivergedFromManager =
+    Boolean(managerEmail) &&
+    Boolean(sectionCResponsible?.email) &&
+    normalizeEmail(sectionCResponsible?.email) !== normalizeEmail(managerEmail)
+
   const isSectionCResponsibleVisitor =
     !isInternalMode &&
-    (isManagerVisitor ||
+    ((isManagerVisitor && !sectionCDivergedFromManager) ||
       isVisitorOrSubstituteFor(sectionCResponsible?.email, "sectionC"))
 
   const assetsSignedByOther =
@@ -3614,6 +3619,8 @@ export function ExitChecklistForm({
                           onClick={() => {
                             setManagerName("")
                             setManagerEmail("")
+                            setManagerPosition("")
+                            setManagerDepartment("")
                             markDirty()
                           }}
                           className="shrink-0 text-muted-foreground hover:text-foreground"
@@ -3631,6 +3638,24 @@ export function ExitChecklistForm({
                         markDirty()
                       }}
                       placeholder="E-mail vedoucího"
+                      className="h-8 text-xs"
+                    />
+                    <Input
+                      value={managerPosition}
+                      onChange={(event) => {
+                        setManagerPosition(event.target.value)
+                        markDirty()
+                      }}
+                      placeholder="Funkce vedoucího (lze vyplnit i ručně)"
+                      className="h-8 text-xs"
+                    />
+                    <Input
+                      value={managerDepartment}
+                      onChange={(event) => {
+                        setManagerDepartment(event.target.value)
+                        markDirty()
+                      }}
+                      placeholder="Odbor/oddělení vedoucího (lze vyplnit i ručně)"
                       className="h-8 text-xs"
                     />
                   </div>

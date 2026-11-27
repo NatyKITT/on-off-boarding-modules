@@ -2706,6 +2706,7 @@ type SendSignatureSubstituteNoticeEmailParams = {
   roleNote?: string | null
   pendingItems?: string[] | null
   removed?: boolean
+  isFirstInvite?: boolean
 }
 
 export async function sendSignatureSubstituteNoticeEmail({
@@ -2721,6 +2722,7 @@ export async function sendSignatureSubstituteNoticeEmail({
   roleNote,
   pendingItems,
   removed = false,
+  isFirstInvite = false,
 }: SendSignatureSubstituteNoticeEmailParams): Promise<void> {
   const primary = "#00847C"
   const bgLight = "#E5F5F2"
@@ -2733,13 +2735,17 @@ export async function sendSignatureSubstituteNoticeEmail({
   }
   const headerTitle = removed
     ? "Oznámení o zrušení zástupu"
-    : buildExitChecklistInviteTitle(substituteNoticeTitleArgs)
+    : isFirstInvite
+      ? buildExitChecklistInviteTitle(substituteNoticeTitleArgs)
+      : "Oznámení o přiřazení zástupu k vaší agendě"
   const subject = removed
     ? `Zastoupení při podpisu výstupního listu zrušeno – ${employeeName}`
-    : buildExitChecklistInviteSubject({
-        employeeName,
-        ...substituteNoticeTitleArgs,
-      })
+    : isFirstInvite
+      ? buildExitChecklistInviteSubject({
+          employeeName,
+          ...substituteNoticeTitleArgs,
+        })
+      : `Oznámení o přiřazení zástupu k vaší agendě – ${employeeName}`
 
   const html = `
   <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -2807,7 +2813,9 @@ export async function sendSignatureSubstituteNoticeEmail({
                     ${
                       removed
                         ? `pro níže uvedený odchod zaměstnance byl odebrán přidělený zástupce. Nyní jste Personálním oddělením evidován jako jediná pověřená osoba k podpisu daného výstupního listu${roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE ? " jako vedoucí odboru" : ""}:`
-                        : `jste evidováni jako pověřená osoba k podpisu výstupního listu:`
+                        : isFirstInvite
+                          ? `jste evidováni jako pověřená osoba k podpisu výstupního listu${roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE ? " jako vedoucí odboru" : ""}:`
+                          : `k výstupnímu listu, u kterého jste evidováni jako pověřená osoba${roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE ? " - vedoucí odboru" : ""}, Personální oddělení nově přiřadilo k vaší agendě zástupce:`
                     }
                   </p>
 
@@ -2821,14 +2829,14 @@ export async function sendSignatureSubstituteNoticeEmail({
                   })}
 
                   ${
-                    pendingItems && pendingItems.length > 0
-                      ? ""
-                      : roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE
-                        ? renderAgendaItemsBoxHtml(
-                            "Jako vedoucí odboru potvrzujete a podepisujete tyto sekce:",
-                            EXIT_CHECKLIST_MANAGER_AGENDA_ITEMS,
-                            bgLight
-                          )
+                    roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE
+                      ? renderAgendaItemsBoxHtml(
+                          "Jako vedoucí odboru potvrzujete a podepisujete tyto sekce:",
+                          EXIT_CHECKLIST_MANAGER_AGENDA_ITEMS,
+                          bgLight
+                        )
+                      : pendingItems && pendingItems.length > 0
+                        ? ""
                         : roleNote
                           ? `
                   <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 16px 0;">
@@ -2871,7 +2879,9 @@ export async function sendSignatureSubstituteNoticeEmail({
                     </p>
                     `,
                         }) +
-                        (pendingItems && pendingItems.length > 0
+                        (pendingItems &&
+                        pendingItems.length > 0 &&
+                        roleNote !== EXIT_CHECKLIST_MANAGER_ROLE_NOTE
                           ? renderInfoBubbleHtml({
                               bgLight,
                               title: "Vaše agenda – zbývá Vám podepsat",
@@ -2912,20 +2922,22 @@ export async function sendSignatureSubstituteNoticeEmail({
     "",
     removed
       ? `Pro níže uvedený odchod zaměstnance byl odebrán přidělený zástupce. Nyní jste Personálním oddělením evidován jako jediná pověřená osoba k podpisu daného výstupního listu${roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE ? " jako vedoucí odboru" : ""}.`
-      : "Jste evidováni jako pověřená osoba k podpisu výstupního listu.",
+      : isFirstInvite
+        ? `Jste evidováni jako pověřená osoba k podpisu výstupního listu${roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE ? " jako vedoucí odboru" : ""}.`
+        : `K výstupnímu listu, u kterého jste evidováni jako pověřená osoba${roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE ? " - vedoucí odboru" : ""}, Personální oddělení nově přiřadilo k vaší agendě zástupce.`,
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
     `Odbor: ${employeeDepartment || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
     "",
-    ...(pendingItems && pendingItems.length > 0
-      ? []
-      : roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE
-        ? agendaItemsTextLines(
-            "Jako vedoucí odboru potvrzujete a podepisujete tyto sekce:",
-            EXIT_CHECKLIST_MANAGER_AGENDA_ITEMS
-          )
+    ...(roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE
+      ? agendaItemsTextLines(
+          "Jako vedoucí odboru potvrzujete a podepisujete tyto sekce:",
+          EXIT_CHECKLIST_MANAGER_AGENDA_ITEMS
+        )
+      : pendingItems && pendingItems.length > 0
+        ? []
         : roleNote
           ? [roleNote, ""]
           : []),
@@ -2941,7 +2953,9 @@ export async function sendSignatureSubstituteNoticeEmail({
           "Poznámka:",
           "Zastupující za Vás již nemůže od této chvíle nic podepsat. Níže uvedenou agendu nyní podepisujete pouze Vy sami.",
           "",
-          ...(pendingItems && pendingItems.length > 0
+          ...(pendingItems &&
+          pendingItems.length > 0 &&
+          roleNote !== EXIT_CHECKLIST_MANAGER_ROLE_NOTE
             ? [
                 "Vaše agenda – zbývá Vám podepsat:",
                 ...pendingItems.map((item) => `- ${item}`),
@@ -8041,7 +8055,9 @@ export async function sendBehalfSignatureEmail({
                     : additionalBehalfEntries &&
                         additionalBehalfEntries.length > 0
                       ? "Byli jste pozváni k podpisu v zástupu za více osob/rolí:"
-                      : "Byli jste pozváni k podpisu v zástupu za:"
+                      : roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE
+                        ? "Byli jste pozváni k podpisu v zástupu za vedoucího odboru:"
+                        : "Byli jste pozváni k podpisu v zástupu za:"
                 }
               </p>
 
@@ -8172,7 +8188,9 @@ export async function sendBehalfSignatureEmail({
         : "Váš zástup za níže uvedeného zaměstnance je zrušen:"
       : additionalBehalfEntries && additionalBehalfEntries.length > 0
         ? "Byli jste pozváni k podpisu v zástupu za více osob/rolí:"
-        : "Byli jste pozváni k podpisu v zástupu za:",
+        : roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE
+          ? "Byli jste pozváni k podpisu v zástupu za vedoucího odboru:"
+          : "Byli jste pozváni k podpisu v zástupu za:",
     `Zastupujete za: ${behalfDisplayName}`,
     `Funkce: ${behalfOfPosition || "—"}`,
     `Odbor/oddělení: ${behalfOfDepartment || "—"}`,

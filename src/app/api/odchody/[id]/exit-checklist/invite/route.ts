@@ -29,6 +29,7 @@ import {
   EXIT_CHECKLIST_MANAGER_HEADER_SUBTITLE,
   EXIT_CHECKLIST_MANAGER_ROLE_NOTE,
   EXIT_CHECKLIST_SECTION_B_ROLE_NOTE,
+  EXIT_CHECKLIST_SECTION_C_ROLE_NOTE,
 } from "@/lib/exit-checklist-role-notes"
 import { canAdminExitChecklist } from "@/lib/rbac"
 
@@ -72,6 +73,7 @@ type AggEntry = {
   id?: string | null
   isManager?: boolean
   isSectionB?: boolean
+  isSectionC?: boolean
 }
 
 export async function POST(
@@ -163,6 +165,7 @@ export async function POST(
       behalfOfDisplayLabel: cleanText(entry.behalfOfDisplayLabel),
       behalfOfPosition: cleanText(entry.behalfOfPosition) || null,
       behalfOfDepartment: cleanText(entry.behalfOfDepartment) || null,
+      behalfOfEmail: cleanText(entry.behalfOfEmail).toLowerCase() || null,
       behalfOfRowKeys: cleanStringArray(entry.behalfOfRowKeys),
     }))
     .filter((entry) => entry.behalfOfName || entry.behalfOfDisplayLabel)
@@ -262,8 +265,6 @@ export async function POST(
     Boolean(offboarding.userEmail) &&
     inviteeEmail === offboarding.userEmail?.trim().toLowerCase()
 
-  // Zaměstnanec (odcházející) smí podepsat jen svůj vlastní podpis v
-  // hlavičce – jeho e-mail nikdy nesmí nést agendu sekce A ani zastoupení.
   if (
     isEmployeeInvite &&
     (rowKeys.length > 0 || isBehalf || alsoActingOnBehalfOfList.length > 0)
@@ -281,8 +282,16 @@ export async function POST(
   const managerEmail = cleanText(header.managerEmail).toLowerCase()
   const sectionBResponsibleHeader = getHeaderObject(header.sectionBResponsible)
   const sectionBEmail = cleanText(sectionBResponsibleHeader.email).toLowerCase()
+  const sectionCResponsibleHeader = getHeaderObject(header.sectionCResponsible)
+  const sectionCEmail = cleanText(sectionCResponsibleHeader.email).toLowerCase()
   const isManager = Boolean(managerEmail) && inviteeEmail === managerEmail
   const isSectionB = Boolean(sectionBEmail) && inviteeEmail === sectionBEmail
+  const isSectionC =
+    Boolean(sectionCEmail) && inviteeEmail === sectionCEmail && !isManager
+  const sectionCDiverged =
+    Boolean(managerEmail) &&
+    Boolean(sectionCEmail) &&
+    sectionCEmail !== managerEmail
 
   function resolveKnownSignatoryRowKeys(email: string): string[] {
     const knownSignatory =
@@ -308,6 +317,7 @@ export async function POST(
     if (!email) return null
     if (email === managerEmail) return EXIT_CHECKLIST_MANAGER_ROLE_NOTE
     if (email === sectionBEmail) return EXIT_CHECKLIST_SECTION_B_ROLE_NOTE
+    if (email === sectionCEmail) return EXIT_CHECKLIST_SECTION_C_ROLE_NOTE
     return null
   }
 
@@ -335,12 +345,6 @@ export async function POST(
     })),
   }
 
-  // Sečtení agendy podle e-mailu: stejný e-mail může dnes (nebo po tomto
-  // volání) pokrývat víc karet v "Seznam a správa osob" – ať pod různými
-  // jmény, nebo ve víc zástupných rolích zároveň. Pozvánka se odesílá
-  // JEDNOU na daný e-mail, s agendou sečtenou ze všech jeho karet, ne jedna
-  // pozvánka po kartě. Stejný princip jako cronové připomínky
-  // (queueExitChecklistSignatureReminders v offboarding-cron-jobs.ts).
   const existingRecipientsRaw = Array.isArray(header.signatureRecipients)
     ? (header.signatureRecipients as Array<Record<string, unknown>>)
     : []
@@ -354,17 +358,24 @@ export async function POST(
   const sectionBKey = sectionBEmail
     ? recipientIdentityKey({ email: sectionBEmail, behalfLabel: undefined })
     : null
+  const sectionCKey = sectionCEmail
+    ? recipientIdentityKey({ email: sectionCEmail, behalfLabel: undefined })
+    : null
 
   if (isBehalf) {
     behalfCandidates.push({
       name:
-        behalfOfDisplayLabel || behalfOfName || behalfOf || "zodpovědnou osobu",
+        behalfOfName || behalfOfDisplayLabel || behalfOf || "zodpovědnou osobu",
       rowKeys: behalfOfRowKeys,
       position: behalfOfPosition,
       department: behalfOfDepartment,
       id: recipientId,
       isManager: Boolean(managerEmail) && behalfOfEmail === managerEmail,
       isSectionB: Boolean(sectionBEmail) && behalfOfEmail === sectionBEmail,
+      isSectionC:
+        Boolean(sectionCEmail) &&
+        behalfOfEmail === sectionCEmail &&
+        behalfOfEmail !== managerEmail,
     })
   } else {
     directCandidates.push({
@@ -375,16 +386,20 @@ export async function POST(
       id: recipientId,
     })
   }
-  // Další zástupné vazby pro TENTO e-mail, nově přidávané ve stejném
-  // odeslání (ať je hlavní karta přímá, nebo sama zástupná) – typicky jeden
-  // zástup za víc různých lidí najednou.
   for (const extra of alsoActingOnBehalfOfList) {
     behalfCandidates.push({
-      name: extra.behalfOfDisplayLabel || extra.behalfOfName,
+      name: extra.behalfOfName || extra.behalfOfDisplayLabel,
       rowKeys: extra.behalfOfRowKeys,
       position: extra.behalfOfPosition,
       department: extra.behalfOfDepartment,
       id: extra.id,
+      isManager: Boolean(managerEmail) && extra.behalfOfEmail === managerEmail,
+      isSectionB:
+        Boolean(sectionBEmail) && extra.behalfOfEmail === sectionBEmail,
+      isSectionC:
+        Boolean(sectionCEmail) &&
+        extra.behalfOfEmail === sectionCEmail &&
+        extra.behalfOfEmail !== managerEmail,
     })
   }
 
@@ -408,6 +423,10 @@ export async function POST(
         Boolean(existingSubstituteForKey) &&
         (existingSubstituteForKey === sectionBKey ||
           existingSubstituteForKey === roleSubstituteKey("sectionB")),
+      isSectionC:
+        Boolean(existingSubstituteForKey) &&
+        (existingSubstituteForKey === sectionCKey ||
+          existingSubstituteForKey === roleSubstituteKey("sectionC")),
     }
 
     if (cleanText(existing.behalfLabel)) {
@@ -434,11 +453,18 @@ export async function POST(
       department: string | null
       isManager: boolean
       isSectionB: boolean
+      isSectionC: boolean
     }
   >()
   for (const entry of behalfCandidates) {
-    const key = entry.name.trim().toLowerCase()
-    if (!key) continue
+    const key = entry.isManager
+      ? `email::${managerEmail}`
+      : entry.isSectionB
+        ? `email::${sectionBEmail}`
+        : entry.isSectionC
+          ? `email::${sectionCEmail}`
+          : `name::${entry.name.trim().toLowerCase()}`
+    if (key === "name::") continue
     let group = behalfGroups.get(key)
     if (!group) {
       group = {
@@ -448,6 +474,7 @@ export async function POST(
         department: entry.department,
         isManager: false,
         isSectionB: false,
+        isSectionC: false,
       }
       behalfGroups.set(key, group)
     }
@@ -457,6 +484,7 @@ export async function POST(
       group.department = entry.department
     if (entry.isManager) group.isManager = true
     if (entry.isSectionB) group.isSectionB = true
+    if (entry.isSectionC) group.isSectionC = true
   }
   const behalfEntries = Array.from(behalfGroups.values()).map((group) => ({
     name: group.name,
@@ -465,6 +493,7 @@ export async function POST(
     department: group.department,
     isManager: group.isManager,
     isSectionB: group.isSectionB,
+    isSectionC: group.isSectionC,
   }))
 
   try {
@@ -490,6 +519,8 @@ export async function POST(
           isEmployee: false,
           isManager,
           isSectionB,
+          isSectionC,
+          sectionCDiverged,
           rowKeys: directRowKeysFinal,
           ...commonPendingArgs,
         }),
@@ -515,6 +546,9 @@ export async function POST(
                   isEmployee: false,
                   isManager: entry.isManager,
                   isSectionB: entry.isSectionB,
+                  isSectionC: entry.isSectionC,
+                  sectionCDiverged,
+                  ignoreSignedStatus: true,
                   rowKeys: entry.rowKeys,
                   ...commonPendingArgs,
                 }),
@@ -541,6 +575,9 @@ export async function POST(
           isEmployee: false,
           isManager: primaryBehalf.isManager,
           isSectionB: primaryBehalf.isSectionB,
+          isSectionC: primaryBehalf.isSectionC,
+          sectionCDiverged,
+          ignoreSignedStatus: true,
           rowKeys: primaryBehalf.rowKeys,
           ...commonPendingArgs,
         }),
@@ -554,6 +591,9 @@ export async function POST(
                   isEmployee: false,
                   isManager: entry.isManager,
                   isSectionB: entry.isSectionB,
+                  isSectionC: entry.isSectionC,
+                  sectionCDiverged,
+                  ignoreSignedStatus: true,
                   rowKeys: entry.rowKeys,
                   ...commonPendingArgs,
                 }),
