@@ -2,13 +2,12 @@ export type ExitChecklistSignatory = {
   name: string
   emails: string[]
   rowKeys: string[]
-}
-
-const EXIT_CHECKLIST_TEST_EMAIL = "natalie.peresoljak@kitt6.cz"
-const isProductionEnv = process.env.NODE_ENV === "production"
-
-function signatoryEmail(prodEmail: string): string {
-  return isProductionEnv ? prodEmail : EXIT_CHECKLIST_TEST_EMAIL
+  defaultSubstitutes?: {
+    name: string
+    email: string
+    position?: string
+    department?: string
+  }[]
 }
 
 export const EXIT_CHECKLIST_SIGNATORIES: ExitChecklistSignatory[] = [
@@ -16,11 +15,22 @@ export const EXIT_CHECKLIST_SIGNATORIES: ExitChecklistSignatory[] = [
     name: "Marek Tolde (SNEO a.s.)",
     emails: ["mtolde@praha6.cz"],
     rowKeys: ["sneoChip", "sneoRemote"],
+    defaultSubstitutes: [
+      {
+        name: "Karel Forejtek",
+        email: "kforejtek@praha6.cz",
+        department: "SNEO a.s.",
+      },
+    ],
   },
   {
     name: "Ing. Martina Krýzová (vedoucí Odd. vnitřní správy, Odbor služeb)",
     emails: ["mkryzova@praha6.cz"],
     rowKeys: ["serviceTools"],
+    defaultSubstitutes: [
+      { name: "Romana Vacková", email: "rvackova@praha6.cz" },
+      { name: "Dušan Opava", email: "dopava@praha6.cz" },
+    ],
   },
   {
     name: "Vedoucí odboru",
@@ -29,8 +39,9 @@ export const EXIT_CHECKLIST_SIGNATORIES: ExitChecklistSignatory[] = [
   },
   {
     name: "Bc. Martin Rokos (vedoucí Odd. spisové služby, Kancelář tajemníka)",
-    emails: [signatoryEmail("mrokos@praha6.cz")],
+    emails: ["mrokos@praha6.cz"],
     rowKeys: ["centralRegistry"],
+    defaultSubstitutes: [{ name: "Eva Málková", email: "emalkova@praha6.cz" }],
   },
   {
     name: "Mgr. Petr Duben (vedoucí Odd. krizového řízení a bezpečnosti, Kancelář tajemníka)",
@@ -48,18 +59,17 @@ export const EXIT_CHECKLIST_SIGNATORIES: ExitChecklistSignatory[] = [
     rowKeys: ["serviceId"],
   },
   {
-    name: "Gabriela Krupařová (mzdová účetní)",
-    emails: ["gkruparova@praha6.cz"],
+    name: "Miroslava Neugebauerová (mzdová a platová účtárna)",
+    emails: ["mneugebauerova@praha6.cz"],
     rowKeys: ["socialFundLoan"],
-  },
-  {
-    name: "Petr Štola (mzdový účetní)",
-    emails: ["pstola@praha6.cz"],
-    rowKeys: ["socialFundLoan"],
+    defaultSubstitutes: [
+      { name: "Petr Štola", email: "pstola@praha6.cz" },
+      { name: "Gabriela Krupařová", email: "gkruparova@praha6.cz" },
+    ],
   },
   {
     name: "Vladimír Šuvarina (ředitel KITT6)",
-    emails: [signatoryEmail("vsuvarina@praha6.cz")],
+    emails: ["vsuvarina@praha6.cz"],
     rowKeys: ["phoneCosts", "itEquipment", "espis"],
   },
   {

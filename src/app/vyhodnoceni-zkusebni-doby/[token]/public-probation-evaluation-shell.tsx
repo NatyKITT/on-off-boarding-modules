@@ -466,7 +466,7 @@ export function PublicProbationEvaluationShell({ token, employeeName }: Props) {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-50 px-4 py-6">
+    <div className="min-h-screen bg-neutral-50 px-4 py-6 dark:bg-neutral-950">
       <div className="mx-auto max-w-4xl space-y-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold">Vyhodnocení zkušební doby</h1>

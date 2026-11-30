@@ -9,6 +9,7 @@ import { z, ZodError } from "zod"
 
 import { prisma } from "@/lib/db"
 import { canReadEmployeeChanges, canWriteEmployeeChanges } from "@/lib/rbac"
+import { resolveSupervisorPositionByPersonalNumber } from "@/lib/supervisor-snapshot-sync"
 
 export const dynamic = "force-dynamic"
 export const fetchCache = "force-no-store"
@@ -33,6 +34,18 @@ const updateSchema = z.object({
 
   supervisorName: z.preprocess(emptyToNull, z.string().nullable().optional()),
   supervisorEmail: z.preprocess(emptyToNull, z.string().nullable().optional()),
+  supervisorPosition: z.preprocess(
+    emptyToNull,
+    z.string().nullable().optional()
+  ),
+  supervisorDepartment: z.preprocess(
+    emptyToNull,
+    z.string().nullable().optional()
+  ),
+  supervisorUnitName: z.preprocess(
+    emptyToNull,
+    z.string().nullable().optional()
+  ),
 
   oldTitleBefore: z.preprocess(emptyToNull, z.string().nullable().optional()),
   newTitleBefore: z.preprocess(emptyToNull, z.string().nullable().optional()),
@@ -82,6 +95,9 @@ function serializeChange(
 
     supervisorName: string | null
     supervisorEmail: string | null
+    supervisorPosition: string | null
+    supervisorDepartment: string | null
+    supervisorUnitName: string | null
 
     oldTitleBefore: string | null
     newTitleBefore: string | null
@@ -230,6 +246,19 @@ export async function GET(_: NextRequest, { params }: RouteParams) {
         { status: "error", message: "Záznam nenalezen." },
         { status: 404 }
       )
+    }
+
+    if (!record.supervisorPosition && !record.supervisorDepartment) {
+      const resolved = await resolveSupervisorPositionByPersonalNumber(
+        record.personalNumber
+      )
+      if (resolved) {
+        await prisma.employeeChange.update({
+          where: { id: record.id },
+          data: resolved,
+        })
+        Object.assign(record, resolved)
+      }
     }
 
     const counts = await getLinkCounts(record.personalNumber)

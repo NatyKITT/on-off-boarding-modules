@@ -231,10 +231,11 @@ function formatHandoverPositionLabel(
 }
 
 function getNoteBorderClass(resolved: ExitResolvedValue, note: string | null) {
-  if (resolved === "NO") return "border-red-400 focus-visible:ring-red-400"
+  if (resolved === "NO")
+    return "border-red-400 focus-visible:ring-red-400 dark:border-red-600"
 
   if (resolved === "YES" && note?.trim()) {
-    return "border-emerald-400 focus-visible:ring-emerald-400"
+    return "border-emerald-400 focus-visible:ring-emerald-400 dark:border-emerald-600"
   }
 
   return ""
@@ -302,6 +303,8 @@ type HeaderSignatureBlockProps = {
   note?: React.ReactNode
   identityName?: string | null
   identityEmail?: string | null
+  identityPosition?: string | null
+  identityDepartment?: string | null
   interactive?: boolean
   highlighted?: boolean
   highlightLabel?: string
@@ -321,6 +324,8 @@ function HeaderSignatureBlock({
   note,
   identityName,
   identityEmail,
+  identityPosition,
+  identityDepartment,
   interactive = true,
   highlighted = false,
   highlightLabel = "Vaše pole",
@@ -356,8 +361,8 @@ function HeaderSignatureBlock({
       } ${
         highlighted
           ? highlightLabel === "Vaše pole"
-            ? "border-emerald-200 bg-emerald-50/40"
-            : "border-purple-200 bg-purple-50/40"
+            ? "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/30"
+            : "border-purple-200 bg-purple-50/40 dark:border-purple-900/60 dark:bg-purple-950/30"
           : ""
       }`}
       style={{ minHeight: "130px" }}
@@ -369,8 +374,8 @@ function HeaderSignatureBlock({
             variant="outline"
             className={`shrink-0 text-[10px] ${
               highlightLabel === "Vaše pole"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                : "border-purple-200 bg-purple-50 text-purple-800"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                : "border-purple-200 bg-purple-50 text-purple-800 dark:border-purple-900/60 dark:bg-purple-950/30 dark:text-purple-300"
             }`}
           >
             {highlightLabel}
@@ -383,6 +388,12 @@ function HeaderSignatureBlock({
           <div className="font-semibold text-foreground">{identityName}</div>
           {identityEmail && (
             <div className="text-muted-foreground">{identityEmail}</div>
+          )}
+          {identityPosition && (
+            <div className="text-muted-foreground">{identityPosition}</div>
+          )}
+          {identityDepartment && (
+            <div className="text-muted-foreground">{identityDepartment}</div>
           )}
         </div>
       )}
@@ -548,7 +559,7 @@ function TableActionCell({
             type="button"
             size="sm"
             variant="outline"
-            className="h-auto min-h-7 w-full justify-start gap-1 bg-white px-1.5 py-1 text-xs text-muted-foreground"
+            className="h-auto min-h-7 w-full justify-start gap-1 bg-white px-1.5 py-1 text-xs text-muted-foreground dark:bg-background"
             disabled={signDisabled}
             title={signDisabledReason ?? "Podepsat v zástupu"}
             onClick={onSignBehalf}
@@ -641,7 +652,7 @@ function AdditionalNoteBlock({
   if (!editing) {
     if (item.additionalNote) {
       return (
-        <div className="space-y-1 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5 text-[10px] leading-snug text-orange-800">
+        <div className="space-y-1 rounded-md border border-orange-200 bg-orange-50 px-2 py-1.5 text-[10px] leading-snug text-orange-800 dark:border-orange-900/60 dark:bg-orange-950/30 dark:text-orange-300">
           <div className="whitespace-pre-wrap break-words">
             <span className="font-medium">Dodatečně vyřízeno:</span>{" "}
             {item.additionalNote}
@@ -657,7 +668,7 @@ function AdditionalNoteBlock({
             type="button"
             size="sm"
             variant="ghost"
-            className="h-6 gap-1 px-1.5 text-[10px] text-orange-800 hover:bg-orange-100"
+            className="h-6 gap-1 px-1.5 text-[10px] text-orange-800 hover:bg-orange-100 dark:text-orange-300 dark:hover:bg-orange-900/20"
             onClick={() => {
               setValue(item.additionalNote ?? "")
               setEditing(true)
@@ -674,7 +685,7 @@ function AdditionalNoteBlock({
         type="button"
         size="sm"
         variant="outline"
-        className="h-7 gap-1 border-orange-200 bg-orange-50 px-2 text-[10px] text-orange-800 hover:bg-orange-100"
+        className="h-7 gap-1 border-orange-200 bg-orange-50 px-2 text-[10px] text-orange-800 hover:bg-orange-100 dark:border-orange-900/60 dark:bg-orange-950/30 dark:text-orange-300 dark:hover:bg-orange-900/20"
         onClick={() => setEditing(true)}
       >
         <Plus className="size-3 shrink-0" />
@@ -1489,6 +1500,15 @@ export function ExitChecklistForm({
 
   function signHeaderSignatureBehalf(key: HeaderSignatureKey) {
     if (isLocked || (!currentUserName && !currentUserEmail)) return
+
+    if (key === "employee") {
+      showFeedback(
+        "error",
+        "Nelze podepsat v zastoupení",
+        "Podpis zaměstnance nelze provést v zastoupení, pouze jím samým."
+      )
+      return
+    }
 
     if (!isCurrentUserAuthorizedSigner) {
       showFeedback(
@@ -2698,7 +2718,8 @@ export function ExitChecklistForm({
     .map((item) => item.obligation)
 
   const pendingObligationsForVisitor = useMemo(() => {
-    if (isInternalMode) return { employee: [], manager: [], sectionB: [] }
+    if (isInternalMode)
+      return { employee: [], manager: [], sectionB: [], sectionC: [] }
 
     const employee: string[] = []
     if (isEmployeeVisitor && !signatures.employee.signedAt) {
@@ -2730,12 +2751,20 @@ export function ExitChecklistForm({
       }
     }
 
-    return { employee, manager, sectionB }
+    const sectionC: string[] = []
+    if (isSectionCResponsibleVisitor && !isManagerVisitor) {
+      if (!handoverManagerSignature.signedAt) {
+        sectionC.push("Sekce C – vyplnění způsobu předání agendy a podpis")
+      }
+    }
+
+    return { employee, manager, sectionB, sectionC }
   }, [
     isInternalMode,
     isEmployeeVisitor,
     isManagerVisitor,
     isSectionBResponsibleVisitor,
+    isSectionCResponsibleVisitor,
     signatures,
     handoverManagerSignature,
     assetsComplete,
@@ -2942,7 +2971,7 @@ export function ExitChecklistForm({
   const isLockedBadge = isLocked ? (
     <Badge
       variant="outline"
-      className="flex items-center gap-1 border-emerald-200 bg-emerald-50 text-emerald-800"
+      className="flex items-center gap-1 border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
     >
       <Lock className="size-3" /> Uzamčeno k úpravám
     </Badge>
@@ -2951,8 +2980,8 @@ export function ExitChecklistForm({
       variant="outline"
       className={
         isInternalMode
-          ? "border-amber-200 bg-amber-50 text-amber-800"
-          : "border-sky-200 bg-sky-50 text-sky-800"
+          ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
+          : "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-300"
       }
     >
       {isInternalMode ? "Rozpracováno" : "Podpisový režim"}
@@ -2974,11 +3003,11 @@ export function ExitChecklistForm({
           <DialogHeader>
             <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-muted">
               {feedbackDialog.type === "success" ? (
-                <CheckCircle className="size-7 text-green-600" />
+                <CheckCircle className="size-7 text-green-600 dark:text-green-400" />
               ) : feedbackDialog.type === "warning" ? (
-                <AlertTriangle className="size-7 text-amber-600" />
+                <AlertTriangle className="size-7 text-amber-600 dark:text-amber-400" />
               ) : (
-                <XCircle className="size-7 text-red-600" />
+                <XCircle className="size-7 text-red-600 dark:text-red-400" />
               )}
             </div>
             <DialogTitle className="text-center">
@@ -3018,8 +3047,8 @@ export function ExitChecklistForm({
                 variant="outline"
                 className={
                   completion.percent === 100
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                    : "border-amber-200 bg-amber-50 text-amber-800"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                    : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
                 }
               >
                 {completion.percent} % dokončeno
@@ -3029,10 +3058,10 @@ export function ExitChecklistForm({
                 variant="outline"
                 className={
                   conflictOfInterest === true
-                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                    ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
                     : conflictOfInterest === false
                       ? "text-muted-foreground"
-                      : "border-red-200 bg-red-50 text-red-700"
+                      : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400"
                 }
               >
                 {conflictOfInterest === true
@@ -3046,8 +3075,8 @@ export function ExitChecklistForm({
                 variant="outline"
                 className={
                   initialData.signatureRecipientsSentAt
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                    : "border-amber-200 bg-amber-50 text-amber-800"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                    : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
                 }
               >
                 {initialData.signatureRecipientsSentAt
@@ -3060,8 +3089,8 @@ export function ExitChecklistForm({
                   variant="outline"
                   className={
                     remainingOwnRowsCount === 0
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : "border-amber-200 bg-amber-50 text-amber-800"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                      : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
                   }
                 >
                   {remainingOwnRowsCount === 0
@@ -3080,7 +3109,7 @@ export function ExitChecklistForm({
 
           <div className="space-y-4 p-5">
             {canInvite && !initialData.signatureRecipientsSentAt && (
-              <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 <span>
                   Seznam osob k podpisu ještě nebyl potvrzen a odeslán. Otevřete
@@ -3091,7 +3120,7 @@ export function ExitChecklistForm({
             )}
 
             {completion.missingSections.length > 0 && (
-              <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 <span>
                   Nedokončeno: {completion.missingSections.join(", ")}.
@@ -3263,7 +3292,7 @@ export function ExitChecklistForm({
         </div>
       )}
 
-      <Card className="border-blue-200 bg-blue-50">
+      <Card className="border-blue-200 bg-blue-50 dark:border-blue-900/60 dark:bg-blue-950/30">
         <CardHeader>
           <CardTitle className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xl font-semibold">Výstupní list</span>
@@ -3275,8 +3304,8 @@ export function ExitChecklistForm({
                     variant="outline"
                     className={
                       completion.percent === 100
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        : "border-amber-200 bg-amber-50 text-amber-800"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                        : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
                     }
                   >
                     {completion.percent} % dokončeno
@@ -3285,10 +3314,10 @@ export function ExitChecklistForm({
                     variant="outline"
                     className={
                       conflictOfInterest === true
-                        ? "border-amber-200 bg-amber-50 text-amber-800"
+                        ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
                         : conflictOfInterest === false
                           ? "text-muted-foreground"
-                          : "border-red-200 bg-red-50 text-red-700"
+                          : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400"
                     }
                   >
                     {conflictOfInterest === true
@@ -3339,7 +3368,7 @@ export function ExitChecklistForm({
           {!isInternalMode &&
             isEmployeeVisitor &&
             pendingObligationsForVisitor.employee.length > 0 && (
-              <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 <div>
                   <p>
@@ -3362,7 +3391,7 @@ export function ExitChecklistForm({
           {!isInternalMode &&
             isManagerVisitor &&
             pendingObligationsForVisitor.manager.length > 0 && (
-              <div className="flex items-start gap-2 rounded-md border border-indigo-200 bg-indigo-100 px-3 py-2 text-sm text-indigo-900">
+              <div className="flex items-start gap-2 rounded-md border border-indigo-200 bg-indigo-100 px-3 py-2 text-sm text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-900/20 dark:text-indigo-100">
                 <Info className="mt-0.5 size-4 shrink-0" />
                 <div>
                   <p>
@@ -3387,7 +3416,7 @@ export function ExitChecklistForm({
           {!isInternalMode &&
             isSectionBResponsibleVisitor &&
             pendingObligationsForVisitor.sectionB.length > 0 && (
-              <div className="flex items-start gap-2 rounded-md border border-indigo-200 bg-indigo-100 px-3 py-2 text-sm text-indigo-900">
+              <div className="flex items-start gap-2 rounded-md border border-indigo-200 bg-indigo-100 px-3 py-2 text-sm text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-900/20 dark:text-indigo-100">
                 <Info className="mt-0.5 size-4 shrink-0" />
                 <div>
                   <p>
@@ -3406,8 +3435,31 @@ export function ExitChecklistForm({
               </div>
             )}
 
+          {!isInternalMode &&
+            isSectionCResponsibleVisitor &&
+            !isManagerVisitor &&
+            pendingObligationsForVisitor.sectionC.length > 0 && (
+              <div className="flex items-start gap-2 rounded-md border border-indigo-200 bg-indigo-100 px-3 py-2 text-sm text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-900/20 dark:text-indigo-100">
+                <Info className="mt-0.5 size-4 shrink-0" />
+                <div>
+                  <p>
+                    Jste odpovědná osoba za sekci C (předávaná agenda), nebo ji
+                    zastupujete. Prosím vyberte způsob předání agendy a
+                    podepište sekci C, dokud nebude vyplněná a podepsaná, bude
+                    výstupní list zůstávat nekompletní.
+                  </p>
+                  <p className="mt-2 font-medium">Ještě zbývá podepsat:</p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                    {pendingObligationsForVisitor.sectionC.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+
           {!isInternalMode && !isCurrentUserAuthorizedSigner && (
-            <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
+            <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
                 Nejste (nebo už nejste) v seznamu osob pozvaných k podpisu
@@ -3420,7 +3472,7 @@ export function ExitChecklistForm({
           )}
 
           {items.some((item) => item.resolved === "NO") && (
-            <div className="space-y-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-red-900">
+            <div className="space-y-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-100">
               <div className="flex items-start gap-2">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 <span className="font-medium">
@@ -3433,23 +3485,28 @@ export function ExitChecklistForm({
                   .map((item) => (
                     <li key={item.key}>
                       <span className="font-medium">{item.obligation}</span>{" "}
-                      <span className="text-red-700">
+                      <span className="text-red-700 dark:text-red-400">
                         ({item.organization})
                       </span>
                       {item.signedAt ? (
-                        <span className="text-red-700">
+                        <span className="text-red-700 dark:text-red-400">
                           {" "}
                           · {item.signedByName} ·{" "}
                           {format(new Date(item.signedAt), "d.M.yyyy HH:mm")}
                         </span>
                       ) : (
-                        <span className="text-red-700"> · nepodepsáno</span>
+                        <span className="text-red-700 dark:text-red-400">
+                          {" "}
+                          · nepodepsáno
+                        </span>
                       )}
                       {item.note && (
-                        <div className="mt-0.5 text-red-800">{item.note}</div>
+                        <div className="mt-0.5 text-red-800 dark:text-red-300">
+                          {item.note}
+                        </div>
                       )}
                       {item.additionalNote && (
-                        <div className="mt-1 rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-orange-800">
+                        <div className="mt-1 rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-orange-800 dark:border-orange-900/60 dark:bg-orange-950/30 dark:text-orange-300">
                           <span className="font-medium">
                             Dodatečně vyřízeno:
                           </span>{" "}
@@ -3484,7 +3541,7 @@ export function ExitChecklistForm({
           </div>
 
           {isInternalMode && (
-            <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
               <span>
                 Střet zájmů:{" "}
                 {conflictOfInterest === true
@@ -3506,6 +3563,12 @@ export function ExitChecklistForm({
               label="Podpis zaměstnance"
               identityName={initialData.employeeName}
               identityEmail={initialData.employeeEmail}
+              identityPosition={initialData.positionName ?? null}
+              identityDepartment={
+                [initialData.department, initialData.unitName]
+                  .filter(Boolean)
+                  .join(" – ") || null
+              }
               value={signatures.employee}
               isLocked={isLocked}
               isAdmin={canOverrideOthersSignature}
@@ -3514,7 +3577,6 @@ export function ExitChecklistForm({
               interactive={isInternalMode || isEmployeeVisitor}
               highlighted={isEmployeeVisitor}
               onSign={() => signHeaderSignature("employee")}
-              onSignBehalf={() => signHeaderSignatureBehalf("employee")}
               onRevoke={() =>
                 requestRevoke("podpis zaměstnance", () =>
                   revokeHeaderSignature("employee")
@@ -3528,8 +3590,8 @@ export function ExitChecklistForm({
               } ${
                 isManagerVisitor
                   ? isSubstituteVisitorFor(managerEmail, "manager")
-                    ? "border-purple-200 bg-purple-50/40"
-                    : "border-emerald-200 bg-emerald-50/40"
+                    ? "border-purple-200 bg-purple-50/40 dark:border-purple-900/60 dark:bg-purple-950/30"
+                    : "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/30"
                   : ""
               }`}
               style={{ minHeight: "130px" }}
@@ -3542,14 +3604,14 @@ export function ExitChecklistForm({
                   (isSubstituteVisitorFor(managerEmail, "manager") ? (
                     <Badge
                       variant="outline"
-                      className="shrink-0 border-purple-200 bg-purple-50 text-[10px] text-purple-800"
+                      className="shrink-0 border-purple-200 bg-purple-50 text-[10px] text-purple-800 dark:border-purple-900/60 dark:bg-purple-950/30 dark:text-purple-300"
                     >
                       Zástup – vaše pole
                     </Badge>
                   ) : (
                     <Badge
                       variant="outline"
-                      className="shrink-0 border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800"
+                      className="shrink-0 border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
                     >
                       Vaše pole
                     </Badge>
@@ -3583,7 +3645,9 @@ export function ExitChecklistForm({
                   </div>
 
                   {managerLoadError && (
-                    <p className="text-xs text-amber-600">{managerLoadError}</p>
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      {managerLoadError}
+                    </p>
                   )}
 
                   <PersonLookupCombobox
@@ -3755,7 +3819,7 @@ export function ExitChecklistForm({
         </CardContent>
       </Card>
 
-      <Card className="bg-slate-50">
+      <Card className="bg-slate-50 dark:bg-slate-900">
         <CardHeader>
           <CardTitle className="text-base">
             A. Vyrovnání závazků zaměstnance k zaměstnavateli
@@ -3780,8 +3844,8 @@ export function ExitChecklistForm({
               if (unsignedOwnCount === 0 && signedOwnCount === 0) return null
 
               return (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-emerald-50/60 px-4 py-2.5 sm:px-6">
-                  <span className="text-xs font-medium text-emerald-900">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-emerald-50/60 px-4 py-2.5 dark:bg-emerald-950/30 sm:px-6">
+                  <span className="text-xs font-medium text-emerald-900 dark:text-emerald-100">
                     Vaše agenda: {signedOwnCount} z {ownItems.length} řádků
                     podepsaných
                   </span>
@@ -3793,7 +3857,7 @@ export function ExitChecklistForm({
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 gap-1 border-emerald-300 bg-white text-xs"
+                          className="h-8 gap-1 border-emerald-300 bg-white text-xs dark:border-emerald-700 dark:bg-background"
                           onClick={() => signAllOwnRows(false)}
                         >
                           <Check className="size-3 shrink-0" />
@@ -3803,7 +3867,7 @@ export function ExitChecklistForm({
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 gap-1 border-emerald-300 bg-emerald-50 text-xs text-emerald-800"
+                          className="h-8 gap-1 border-emerald-300 bg-emerald-50 text-xs text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300"
                           onClick={() => signAllOwnRows(true)}
                         >
                           <Check className="size-3 shrink-0" />
@@ -3879,10 +3943,10 @@ export function ExitChecklistForm({
                   } ${
                     item.resolved === "NO"
                       ? item.additionalNote
-                        ? "bg-orange-50/70"
-                        : "bg-red-50/70"
+                        ? "bg-orange-50/70 dark:bg-orange-950/30"
+                        : "bg-red-50/70 dark:bg-red-950/30"
                       : isOwnRow
-                        ? "bg-emerald-50/40"
+                        ? "bg-emerald-50/40 dark:bg-emerald-950/30"
                         : ""
                   }`}
                 >
@@ -3891,14 +3955,14 @@ export function ExitChecklistForm({
                       (ownRowSubstituteLabel.has(item.key) ? (
                         <Badge
                           variant="outline"
-                          className="shrink-0 border-purple-200 bg-purple-50 text-[10px] text-purple-800"
+                          className="shrink-0 border-purple-200 bg-purple-50 text-[10px] text-purple-800 dark:border-purple-900/60 dark:bg-purple-950/30 dark:text-purple-300"
                         >
                           V zastoupení za {ownRowSubstituteLabel.get(item.key)}
                         </Badge>
                       ) : (
                         <Badge
                           variant="outline"
-                          className="shrink-0 border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800"
+                          className="shrink-0 border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
                         >
                           Vaše agenda
                         </Badge>
@@ -3923,7 +3987,7 @@ export function ExitChecklistForm({
                           className={`rounded px-2 py-0.5 ${
                             item.resolved === "YES"
                               ? "bg-green-600 text-white"
-                              : "bg-background hover:bg-green-100"
+                              : "bg-background hover:bg-green-100 dark:hover:bg-green-900/20"
                           }`}
                           onClick={() => updateResolved(item.key, "YES")}
                         >
@@ -3934,7 +3998,7 @@ export function ExitChecklistForm({
                           className={`rounded px-2 py-0.5 ${
                             item.resolved === "NO"
                               ? "bg-red-600 text-white"
-                              : "bg-background hover:bg-red-100"
+                              : "bg-background hover:bg-red-100 dark:hover:bg-red-900/20"
                           }`}
                           onClick={() => updateResolved(item.key, "NO")}
                         >
@@ -3978,7 +4042,7 @@ export function ExitChecklistForm({
                             variant="outline"
                             className={`h-7 gap-1 whitespace-nowrap px-2 text-xs ${
                               isOwnRow
-                                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                                ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300"
                                 : "text-muted-foreground"
                             }`}
                             disabled={noteMissingForNo}
@@ -4038,7 +4102,7 @@ export function ExitChecklistForm({
                         )}`}
                       />
                       {noteMissingForNo && (
-                        <p className="mt-1 text-[10px] text-red-600">
+                        <p className="mt-1 text-[10px] text-red-600 dark:text-red-400">
                           Poznámka je povinná.
                         </p>
                       )}
@@ -4047,7 +4111,7 @@ export function ExitChecklistForm({
 
                   {!resolutionEditable && item.note && (
                     <p
-                      className={`whitespace-pre-wrap break-words rounded-md border bg-white px-2 py-1 text-[11px] leading-snug text-muted-foreground ${
+                      className={`whitespace-pre-wrap break-words rounded-md border bg-white px-2 py-1 text-[11px] leading-snug text-muted-foreground dark:bg-background ${
                         getNoteBorderClass(item.resolved, item.note) ||
                         "border-border/60"
                       }`}
@@ -4152,10 +4216,10 @@ export function ExitChecklistForm({
                   const rowTintClass =
                     item.resolved === "NO"
                       ? item.additionalNote
-                        ? "bg-orange-50/70"
-                        : "bg-red-50/70"
+                        ? "bg-orange-50/70 dark:bg-orange-950/30"
+                        : "bg-red-50/70 dark:bg-red-950/30"
                       : isOwnRow
-                        ? "bg-emerald-50/40"
+                        ? "bg-emerald-50/40 dark:bg-emerald-950/30"
                         : ""
 
                   return (
@@ -4172,7 +4236,7 @@ export function ExitChecklistForm({
                             (ownRowSubstituteLabel.has(item.key) ? (
                               <Badge
                                 variant="outline"
-                                className="shrink-0 border-purple-200 bg-purple-50 text-[10px] text-purple-800"
+                                className="shrink-0 border-purple-200 bg-purple-50 text-[10px] text-purple-800 dark:border-purple-900/60 dark:bg-purple-950/30 dark:text-purple-300"
                               >
                                 V zastoupení za{" "}
                                 {ownRowSubstituteLabel.get(item.key)}
@@ -4180,7 +4244,7 @@ export function ExitChecklistForm({
                             ) : (
                               <Badge
                                 variant="outline"
-                                className="shrink-0 border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800"
+                                className="shrink-0 border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
                               >
                                 Vaše agenda
                               </Badge>
@@ -4212,7 +4276,7 @@ export function ExitChecklistForm({
                               className={`rounded px-2 py-0.5 ${
                                 item.resolved === "YES"
                                   ? "bg-green-600 text-white"
-                                  : "bg-background hover:bg-green-100"
+                                  : "bg-background hover:bg-green-100 dark:hover:bg-green-900/20"
                               }`}
                               onClick={() => updateResolved(item.key, "YES")}
                             >
@@ -4223,7 +4287,7 @@ export function ExitChecklistForm({
                               className={`rounded px-2 py-0.5 ${
                                 item.resolved === "NO"
                                   ? "bg-red-600 text-white"
-                                  : "bg-background hover:bg-red-100"
+                                  : "bg-background hover:bg-red-100 dark:hover:bg-red-900/20"
                               }`}
                               onClick={() => updateResolved(item.key, "NO")}
                             >
@@ -4270,7 +4334,7 @@ export function ExitChecklistForm({
                               )}`}
                             />
                             {noteMissingForNo && (
-                              <p className="mt-1 text-[9px] text-red-600">
+                              <p className="mt-1 text-[9px] text-red-600 dark:text-red-400">
                                 Poznámka je povinná.
                               </p>
                             )}
@@ -4279,7 +4343,7 @@ export function ExitChecklistForm({
 
                         {!resolutionEditable && item.note && (
                           <p
-                            className={`whitespace-pre-wrap break-words rounded-md border bg-white px-2 py-1 text-left text-[10px] leading-snug text-muted-foreground ${
+                            className={`whitespace-pre-wrap break-words rounded-md border bg-white px-2 py-1 text-left text-[10px] leading-snug text-muted-foreground dark:bg-background ${
                               getNoteBorderClass(item.resolved, item.note) ||
                               "border-border/60"
                             }`}
@@ -4339,7 +4403,7 @@ export function ExitChecklistForm({
         </CardContent>
       </Card>
 
-      <Card className="bg-amber-50">
+      <Card className="bg-amber-50 dark:bg-amber-950/30">
         <CardHeader>
           <CardTitle className="text-base">
             B. Výpis z osobní karty zaměstnance o zapůjčení movitého majetku
@@ -4353,7 +4417,7 @@ export function ExitChecklistForm({
           </p>
 
           {assetsSignedByOther && !canOverrideOthersSignature && (
-            <div className="flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+            <div className="flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-300">
               <Lock className="mt-0.5 size-3.5 shrink-0" />
               <span>
                 Tuto sekci už podepsala jiná pověřená osoba (
@@ -4387,7 +4451,7 @@ export function ExitChecklistForm({
           )}
 
           {!noAssets && assets.length === 0 && (
-            <div className="flex items-start gap-2 rounded-md border border-purple-200 bg-purple-50 px-3 py-2 text-sm text-purple-800">
+            <div className="flex items-start gap-2 rounded-md border border-purple-200 bg-purple-50 px-3 py-2 text-sm text-purple-800 dark:border-purple-900/60 dark:bg-purple-950/30 dark:text-purple-300">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
                 Není vyplněný žádný majetek. Zaškrtněte, že žádný nemá, nebo
@@ -4563,7 +4627,7 @@ export function ExitChecklistForm({
             <div className="flex justify-end">
               <Badge
                 variant="outline"
-                className="border-emerald-200 bg-emerald-50 text-emerald-800"
+                className="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
               >
                 Upraveno {hrEditRoleLabel(assetsEditedByHR)}
                 {" · "}
@@ -4604,7 +4668,7 @@ export function ExitChecklistForm({
         </CardContent>
       </Card>
 
-      <Card className="bg-purple-50">
+      <Card className="bg-purple-50 dark:bg-purple-950/30">
         <CardHeader>
           <CardTitle className="flex items-center justify-between text-base">
             <span>C. Předávaná agenda</span>
@@ -4612,7 +4676,7 @@ export function ExitChecklistForm({
             {includeHandoverAgenda && (
               <Badge
                 variant="outline"
-                className="border-emerald-200 bg-emerald-50 text-emerald-800"
+                className="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
               >
                 Vybráno
               </Badge>
@@ -4628,7 +4692,7 @@ export function ExitChecklistForm({
           </p>
 
           {!includeHandoverAgenda && (
-            <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
                 Je potřeba vybrat jeden ze způsobů předání agendy, jinak nebude
@@ -4638,7 +4702,7 @@ export function ExitChecklistForm({
           )}
 
           {handoverSignedByOther && !canOverrideOthersSignature && (
-            <div className="flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-800">
+            <div className="flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-300">
               <Lock className="mt-0.5 size-4 shrink-0" />
               <span>
                 Tuto sekci už podepsala jiná pověřená osoba (
@@ -4967,7 +5031,7 @@ export function ExitChecklistForm({
                           </div>
 
                           {newRecipientError && (
-                            <p className="text-xs text-red-600">
+                            <p className="text-xs text-red-600 dark:text-red-400">
                               {newRecipientError}
                             </p>
                           )}
@@ -5031,7 +5095,7 @@ export function ExitChecklistForm({
 
                     {Boolean(currentUserEmail) &&
                       Boolean(resolvedOffboardingId) && (
-                        <div className="rounded-md border border-blue-100 bg-blue-50 p-3 text-xs text-blue-900">
+                        <div className="rounded-md border border-blue-100 bg-blue-50 p-3 text-xs text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-100">
                           <p className="font-medium">
                             Informace se odešlou automaticky osobám uvedeným v
                             poli „Za dokumenty odpovídá“, jakmile vedoucí odboru
@@ -5039,8 +5103,8 @@ export function ExitChecklistForm({
                           </p>
 
                           {displayedHandoverSendHistory.length > 0 ? (
-                            <div className="mt-3 rounded-md border border-blue-200 bg-white/70 p-3">
-                              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-blue-900">
+                            <div className="mt-3 rounded-md border border-blue-200 bg-white/70 p-3 dark:border-blue-900/60 dark:bg-background/40">
+                              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-blue-900 dark:text-blue-100">
                                 Historie odeslání informací
                               </p>
 
@@ -5048,7 +5112,7 @@ export function ExitChecklistForm({
                                 {displayedHandoverSendHistory.map((entry) => (
                                   <div
                                     key={`${entry.id}-${entry.email}`}
-                                    className="rounded-md bg-blue-50 px-3 py-2 text-[11px] text-blue-800"
+                                    className="rounded-md bg-blue-50 px-3 py-2 text-[11px] text-blue-800 dark:bg-blue-950/30 dark:text-blue-300"
                                   >
                                     <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                       <div className="min-w-0">
@@ -5056,19 +5120,19 @@ export function ExitChecklistForm({
                                           {entry.name}
                                         </span>
                                         {entry.email && (
-                                          <span className="text-blue-700">
+                                          <span className="text-blue-700 dark:text-blue-400">
                                             {" "}
                                             · {entry.email}
                                           </span>
                                         )}
                                       </div>
 
-                                      <div className="shrink-0 text-blue-700">
+                                      <div className="shrink-0 text-blue-700 dark:text-blue-400">
                                         odesláno {entry.sentCount || 1}×
                                       </div>
                                     </div>
 
-                                    <div className="mt-1 text-blue-700">
+                                    <div className="mt-1 text-blue-700 dark:text-blue-400">
                                       Naposledy{" "}
                                       <span className="font-medium">
                                         {formatDateTime(entry.lastSentAt)}
@@ -5090,7 +5154,7 @@ export function ExitChecklistForm({
                               </div>
                             </div>
                           ) : handoverRecipientsSentAt ? (
-                            <p className="mt-2 text-[11px] text-blue-700">
+                            <p className="mt-2 text-[11px] text-blue-700 dark:text-blue-400">
                               Zasláno {formatDateTime(handoverRecipientsSentAt)}{" "}
                               uživatelem{" "}
                               <span className="font-medium">
@@ -5106,7 +5170,7 @@ export function ExitChecklistForm({
                           ) : null}
 
                           {validHandoverRecipients.length === 0 && (
-                            <p className="mt-2 text-[11px] text-blue-700">
+                            <p className="mt-2 text-[11px] text-blue-700 dark:text-blue-400">
                               Informace se odešlou po přidání alespoň jedné
                               odpovědné osoby s platným e-mailem.
                             </p>
@@ -5123,7 +5187,7 @@ export function ExitChecklistForm({
             <div className="flex justify-end">
               <Badge
                 variant="outline"
-                className="border-emerald-200 bg-emerald-50 text-emerald-800"
+                className="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
               >
                 Upraveno {hrEditRoleLabel(handoverEditedByHR)}
                 {" · "}
@@ -5141,8 +5205,8 @@ export function ExitChecklistForm({
                       sectionCResponsible?.email,
                       "sectionC"
                     )
-                    ? "border-purple-200 bg-purple-50/40"
-                    : "border-emerald-200 bg-emerald-50/40"
+                    ? "border-purple-200 bg-purple-50/40 dark:border-purple-900/60 dark:bg-purple-950/30"
+                    : "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/30"
                   : ""
               }`}
               style={{ minHeight: "110px" }}
@@ -5164,14 +5228,14 @@ export function ExitChecklistForm({
                   ) ? (
                     <Badge
                       variant="outline"
-                      className="shrink-0 border-purple-200 bg-purple-50 text-[10px] text-purple-800"
+                      className="shrink-0 border-purple-200 bg-purple-50 text-[10px] text-purple-800 dark:border-purple-900/60 dark:bg-purple-950/30 dark:text-purple-300"
                     >
                       Zástup – vaše pole
                     </Badge>
                   ) : (
                     <Badge
                       variant="outline"
-                      className="shrink-0 border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800"
+                      className="shrink-0 border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
                     >
                       Vaše pole
                     </Badge>
@@ -5544,10 +5608,10 @@ export function ExitChecklistForm({
 
                         {missingLines.length > 0 && (
                           <div>
-                            <p className="font-medium text-amber-800">
+                            <p className="font-medium text-amber-800 dark:text-amber-300">
                               Upozornění:
                             </p>
-                            <ul className="mt-1 list-disc space-y-1 pl-5 text-amber-800">
+                            <ul className="mt-1 list-disc space-y-1 pl-5 text-amber-800 dark:text-amber-300">
                               {missingLines.map((line, index) => (
                                 <li key={index}>{line}</li>
                               ))}

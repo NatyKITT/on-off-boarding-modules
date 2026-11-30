@@ -4,13 +4,13 @@ Tento dokument shrnuje, co je potřeba vědět pro převzetí, nasazení a kontr
 
 ## 1. K čemu crony slouží
 
-Aplikace používá cron endpointy pro automatickou práci s vypršením odkazů k vyplnění nástupních dokumentů a žádosti o pracovnělékařskou prohlídku, s blížícím se koncem pracovního poměru a s e-mailovou frontou. Vyhodnocení zkušební doby je od verze 0.15.0 úplně vypnuté (agendu přebírá Systemizace) – automatika k němu byla odpojená už od verze 0.14.0.
+Aplikace používá cron endpointy pro automatickou práci s vypršením odkazů k vyplnění nástupních dokumentů a žádosti o pracovnělékařskou prohlídku, s blížícím se koncem pracovního poměru a s e-mailovou frontou.
 
 Crony se nespouští automaticky jen tím, že je kód v GitHubu. Musí je volat externí plánovač, například GitHub Actions, hostingový scheduler, serverový cron nebo ruční HTTP request.
 
 Základní tok:
 
-1. Cron `probation-notifications` projde nástupní dokumenty a hlídá jak vypršení odkazů k jejich vyplnění, tak (7 dní po založení záznamu, pak opakovaně po 3 dnech) dokumenty a žádost o pracovnělékařskou prohlídku, které ještě vůbec nebyly odeslány (pokud u jednoho nástupu platí obě upozornění zároveň, spojí se do jednoho e-mailu; vyhodnocení zkušební doby je úplně vypnuté). Dál (taky opakovaně po 3 dnech) hlídá, zda po plánovaném dni nástupu někdo potvrdil skutečný nástup, a zda jsou nástupní dokumenty i žádost o lékařskou prohlídku hotové na 100 % a HR to ještě neoznačila jako hotové/zamčené. Zároveň hlídá u nástupů chybějícího vedoucího odboru / informuje vedoucího o novém nástupu (viz níže).
+1. Cron `probation-notifications` projde nástupní dokumenty a hlídá jak vypršení odkazů k jejich vyplnění, tak (7 dní po založení záznamu, pak opakovaně po 3 dnech) dokumenty a žádost o pracovnělékařskou prohlídku, které ještě vůbec nebyly odeslány (pokud u jednoho nástupu platí obě upozornění zároveň, spojí se do jednoho e-mailu). Dál (taky opakovaně po 3 dnech) hlídá, zda po plánovaném dni nástupu někdo potvrdil skutečný nástup, a zda jsou nástupní dokumenty i žádost o lékařskou prohlídku hotové na 100 % a HR to ještě neoznačila jako hotové/zamčené. Zároveň hlídá u nástupů chybějícího vedoucího odboru / informuje vedoucího o novém nástupu (viz níže).
 2. Cron `offboarding-notifications` projde **plánované** odchody (dosud bez potvrzeného skutečného konce). Dřív než se poprvé odešlou pozvánky k podpisu, zkontroluje, že HR má vyplněného vedoucího odboru a rozhodnutý střet zájmů. Po odeslání pozvánek posílá cílené připomínky konkrétním lidem ze skupiny naposledy uložené v okně „Osoby k podpisu", kteří ještě nepodepsali, a na stejné dny i souhrnný report pro HR. Od plánovaného konce navíc opakovaně po 3 dnech upozorňuje HR, pokud nikdo v appce nepotvrdil, že k odchodu skutečně došlo (stejná situace se zároveň ukazuje jako banner v přehledu Odchodů), a stejně opakovaně po 3 dnech připomíná, pokud je výstupní list 100 % hotový, ale ještě není uzamčený. Zároveň hlídá u odchodů chybějícího vedoucího odboru / informuje vedoucího o novém odchodu (viz níže).
 3. Podle pravidel oba vytvoří e-mailové úlohy v `MailQueue`.
 4. Cron `mail-worker` zpracuje čekající položky z `MailQueue`.
@@ -29,15 +29,7 @@ Při potvrzení skutečného nástupu/odchodu (se zamčením nedokončených dok
 GET /api/cron/probation-notifications
 ```
 
-Název je historický – dřív kontroloval zkušební doby. Od verze 0.14.0
-je tahle automatika (`@/lib/probation-cron-jobs`) odebraná, kód zůstal
-beze změny jen se nevolá. Od verze 0.15.0 je navíc celé vyhodnocení
-zkušební doby vypnuté i mimo cron (agendu přebírá Systemizace) –
-tlačítka, formulář i veřejný odkaz jsou needitovatelné. E-mailové
-šablony a zbytek logiky k vyhodnocení zkušební doby v kódu zůstávají,
-ale nejsou odnikud dosažitelné, dokud je přepínač vypnutý.
-
-Endpoint teď hlídá vypršení odkazů k vyplnění nástupních dokumentů
+Název je historický. Endpoint hlídá vypršení odkazů k vyplnění nástupních dokumentů
 (čestné prohlášení, osobní dotazník, mzdový dotazník) –
 `@/lib/employment-document-cron-jobs`. 3 dny před vypršením pošle
 upozornění zaměstnanci, v den vypršení (pokud pořád není vyplněno)
@@ -263,13 +255,13 @@ Cron endpointy se neřídí běžnými uživatelskými rolemi jako HR, ADMIN neb
 
 Běžné role v aplikaci zůstávají pro práci s formuláři:
 
-- ADMIN / HR / IT mohou spravovat vyhodnocení,
+- ADMIN / HR / IT mohou spravovat dokumenty,
 - READONLY může číst,
 - veřejné formuláře fungují přes token a přihlášení oprávněného uživatele.
 
 ## 7. Příklad ručního testu
 
-Kontrola zkušebních dob:
+Kontrola nástupních dokumentů:
 
 ```bash
 curl -fsS "https://url-aplikace/api/cron/probation-notifications" \
@@ -310,7 +302,7 @@ Skutečné soubory v repozitáři: `.github/workflows/probation-cron.yml` a
 `.github/workflows/offboarding-cron.yml`. Oba mají stejnou strukturu a
 volají svůj endpoint přes `POST` s `Authorization: Bearer $CRON_SECRET`.
 
-Obě kontroly (zkušební doba i konec pracovního poměru) mají mít v
+Obě kontroly (nástupní dokumenty i konec pracovního poměru) mají mít v
 aplikaci nastavené jen jedno denní okno – 8:00 pražského času. Protože
 GitHub Actions cron běží v UTC a nezná časové pásmo, spouští se
 workflow ve **dvou** UTC časech (6 a 7), které odpovídají 8:00 v létě
@@ -318,7 +310,7 @@ workflow ve **dvou** UTC časech (6 a 7), které odpovídají 8:00 v létě
 pražského času pozná, který z těch dvou běhů má proběhnout, a ten
 druhý jen no-opne (vrátí `status: "skipped"`).
 
-Kontrola zkušebních dob:
+Kontrola nástupních dokumentů:
 
 ```yml
 name: Probation Check
@@ -389,28 +381,9 @@ jobs:
 
 Časy v GitHub Actions cronu jsou v UTC.
 
-## 9. Důležité upozornění k finálnímu vyhodnocení zkušební doby
+## 9. Důležité upozornění k dokončení výstupního listu
 
-Finální odeslání vyplněného formuláře s PDF na HR se neřeší přes běžnou mail queue.
-
-Při finálním uložení vyhodnocení aplikace:
-
-- uloží vyhodnocení,
-- vygeneruje PDF,
-- odešle PDF na HR,
-- zapíše informaci do historie vyhodnocení.
-
-Rozpracované uložení formuláře pouze uloží data. Nemá spouštět odeslání e-mailu ani zobrazovat hlášku, že e-mail byl odeslán.
-
-Pokud vedoucí, který formulář vyplňuje, není sám tajemník úřadu, navazuje druhá fáze – vyjádření tajemníka. Kdo dostane co a kdy (vše mimo `MailQueue`, odesláno přímo v okamžiku dané akce):
-
-1. Vedoucí odešle finální vyhodnocení → HR dostane PDF e-mailem (+ info, že šlo i tajemníkovi), tajemník dostane PDF a odkaz k vyjádření.
-2. Tajemník odešle své vyjádření → HR dostane nový PDF e-mail s **oběma** stanovisky (vedoucí ANO/NE + tajemník souhlasí/nesouhlasí) a **vedoucí dostane samostatný e-mail**, že se tajemník vyjádřil.
-3. HR odemkne a někdo upraví (revize) → HR dostane nový PDF e-mail; tajemníkovi ani vedoucímu se nic neposílá.
-
-Podrobný přehled „kdo/co/kdy“ je v `docs/cron-notification-full-version.md`, kapitola 11.4.
-
-Stejný princip (mimo mail queue, přímo v okamžiku dokončení) platí i pro **výstupní list**: jakmile podepíší všechny strany (zaměstnanec, vedoucí, vydávající), aplikace ve stejném požadavku:
+Stejný princip (mimo mail queue, přímo v okamžiku dokončení) platí pro **výstupní list**: jakmile podepíší všechny strany (zaměstnanec, vedoucí, vydávající), aplikace ve stejném požadavku:
 
 - pošle HR e-mail s PDF podepsaného výstupního listu v příloze (příloha se negeneruje, jen když dokončení proběhlo z veřejného odkazu bez dostatečného oprávnění – pak e-mail obsahuje aspoň odkaz) a výzvou, ať si se zaměstnancem domluví předání zápočtového listu a poté výstupní list označí jako hotový a zamkne pro další úpravy,
 - pošle samostatný informační e-mail odcházejícímu zaměstnanci, že má výstupní list podepsaný a má se dostavit na Personální oddělení pro zápočtový list,

@@ -8,7 +8,7 @@ Dokument je určený pro převzetí, nasazení nebo kontrolu aplikace v jiném p
 
 ## 1. Shrnutí
 
-Aplikace používá cron endpointy pro automatické hlídání vypršení odkazů k vyplnění nástupních dokumentů, blížícího se konce pracovního poměru a pro odesílání e-mailů z fronty. Automatika k vyhodnocení zkušební doby je od verze 0.14.0 dočasně vypnutá (bude řešena přes jinou aplikaci) – viz kapitola 2.1.
+Aplikace používá cron endpointy pro automatické hlídání vypršení odkazů k vyplnění nástupních dokumentů, blížícího se konce pracovního poměru a pro odesílání e-mailů z fronty.
 
 Crony se nespouští samy od sebe jen tím, že existuje kód v repozitáři. Musí je volat externí plánovač, například:
 
@@ -21,7 +21,7 @@ Cron endpointy jsou chráněné přes `CRON_SECRET`. To znamená, že volající
 
 Zjednodušený tok:
 
-1. Cron `probation-notifications` projde nástupní dokumenty a hlídá vypršení odkazů k jejich vyplnění (automatika zkušební doby je dočasně vypnutá, viz kapitola 2.1).
+1. Cron `probation-notifications` projde nástupní dokumenty a hlídá vypršení odkazů k jejich vyplnění.
 2. Cron `offboarding-notifications` projde plánované odchody (dosud bez potvrzeného skutečného konce) a blížící se konec pracovního poměru u nedokončených výstupních listů.
 3. Podle pravidel oba vytvoří e-mailové úlohy v tabulce `MailQueue`.
 4. Cron `mail-worker` zpracuje čekající položky z `MailQueue`.
@@ -41,19 +41,7 @@ GET /api/cron/probation-notifications
 ```
 
 Název endpointu je historický – původně kontroloval jen zkušební doby.
-Od verze 0.14.0 je automatika k vyhodnocení zkušební doby (logika v
-`@/lib/probation-cron-jobs`) z tohoto endpointu odebraná – kód zůstal
-beze změny, jen se nevolá. Od verze 0.15.0 je navíc celé vyhodnocení
-zkušební doby vypnuté i mimo cron (agendu od 30. 10. 2026 přebírá
-Systemizace) – tlačítka v appce, veřejný formulář i jeho API routy
-jsou needitovatelné, historie dřívějších vyhodnocení zůstává vidět.
-Pro obnovení by bylo potřeba jak znovu zapojit tuto cronovou
-logiku, tak vrátit přepínač `PROBATION_EVALUATION_ENABLED` v
-`@/lib/probation-evaluation-flag`. E-mailové šablony a zbytek logiky k
-vyhodnocení zkušební doby (finální PDF, vyjádření tajemníka) v kódu
-zůstávají, ale nejsou odnikud dosažitelné, dokud je přepínač vypnutý.
-
-Tento endpoint teď na stejném denním spouštění hlídá vypršení odkazů
+Tento endpoint na stejném denním spouštění hlídá vypršení odkazů
 k vyplnění nástupních dokumentů (čestné prohlášení, osobní dotazník,
 dotazník pro mzdovou agendu) – logika v
 `@/lib/employment-document-cron-jobs`.
@@ -118,8 +106,7 @@ Typicky zajišťuje:
   "100 % hotovo, nezamčeno" je idempotence místo toho časové okno
   (posledních 3 dny), ne vázaná na konkrétní cyklus odkazu.
 
-Důležité: na rozdíl od dřívějšího chování k zkušební době tento
-endpoint e-maily posílá přímo, ne přes e-mailovou frontu.
+Důležité: tento endpoint e-maily posílá přímo, ne přes e-mailovou frontu.
 
 ---
 
@@ -134,8 +121,7 @@ kterých ještě **není** vyplněné skutečné datum konce (`actualEnd`
 musí být `null`). Jakmile se odchod potvrdí jako skutečný
 (`actualEnd` se vyplní), cron ho od té chvíle úplně přeskočí – jakmile
 člověk skutečně odešel, další upomínky na podpis výstupního listu už
-nemají smysl. Je to záměrně opačná logika než u nástupů (tam se
-zkušební doba řeší až po potvrzení skutečného nástupu).
+nemají smysl.
 
 Řeší čtyři samostatné typy připomínek (A a B nejvýš jednou za dané okno
 a daný odchod, C a D opakovaně po 3 dnech, dokud se nevyřeší):
@@ -433,7 +419,7 @@ Crony pracují s databází.
 
 Prostředí musí mít správně nastavenou `DATABASE_URL` a databáze musí obsahovat aktuální migrace.
 
-Cron `probation-notifications` čte nástupní dokumenty (`EmploymentDocument`) a jejich stav odeslání/vyplnění; automatika k zkušební době je dočasně vypnutá (viz kapitola 2.1).
+Cron `probation-notifications` čte nástupní dokumenty (`EmploymentDocument`) a jejich stav odeslání/vyplnění.
 
 Cron `offboarding-notifications` čte plánované odchody (bez potvrzeného skutečného konce) a výstupní listy (exit checklist) – včetně uložené skupiny příjemců k podpisu (`ExitChecklist.header.signatureRecipients`) – a zapisuje do historie výstupního listu.
 
@@ -454,7 +440,7 @@ Pokud cron vytvoří úlohu do fronty, ale Resend není správně nastavený, ma
 
 Běžné role v aplikaci zůstávají pro práci ve formulářích a interních obrazovkách:
 
-- `ADMIN`, `HR`, `IT` mohou spravovat vyhodnocení,
+- `ADMIN`, `HR`, `IT` mohou spravovat dokumenty,
 - `READONLY` může pouze číst,
 - veřejný formulář je dostupný přes token a přihlášení oprávněného uživatele.
 
@@ -628,7 +614,7 @@ Workflow potom musí používat odpovídající názvy secrets.
 
 ## 8. Příklad GitHub Actions workflow
 
-### 8.1 Kontrola zkušebních dob
+### 8.1 Kontrola nástupních dokumentů
 
 Skutečný soubor v repozitáři:
 
@@ -739,7 +725,7 @@ Tento příklad spouští mail worker každou hodinu v rozmezí 6–17 UTC.
 
 ## 9. Ruční testování cron endpointů
 
-### 9.1 Test kontroly zkušebních dob
+### 9.1 Test kontroly nástupních dokumentů
 
 ```bash
 curl -fsS "https://url-aplikace.cz/api/cron/probation-notifications" \
@@ -800,17 +786,6 @@ Typický tok:
 5. Po úspěchu označí záznam jako odeslaný.
 6. Při chybě zapíše chybu a podle nastavení může dojít k opakování.
 
-Typické probation e-mailové typy:
-
-```txt
-PROBATION_EVALUATION_INVITE
-PROBATION_EVALUATION_REMINDER
-PROBATION_EVALUATION_HR_INFO
-PROBATION_EVALUATION_HR_MISSING_SUPERVISOR
-PROBATION_EVALUATION_HR_NOT_COMPLETED
-PROBATION_EVALUATION_UNLOCK_REMINDER
-```
-
 Typy e-mailů pro blížící se konec pracovního poměru:
 
 ```txt
@@ -819,7 +794,7 @@ EXIT_SIGNATURE_INVITE
 ```
 
 Oba typy vytváří `offboarding-notifications` a zpracovává je stejný
-`mail-worker` jako probation typy.
+`mail-worker`.
 
 - `NOTICE_WARNING` – souhrnná připomínka pro HR. Payload obsahuje
   mimo jiné `recipients`, `employeeName`, `daysBeforeEnd`,
@@ -838,7 +813,7 @@ Oba typy vytváří `offboarding-notifications` a zpracovává je stejný
   `sendBehalfSignatureEmail`, kterou založí HR tlačítkem "Odeslat
   k podpisu" (viz kapitola 11.6).
 
-Finální PDF vyplněného formuláře se neposílá přes běžnou frontu. Viz další kapitola.
+Finální PDF dokončeného výstupního listu se neposílá přes běžnou frontu – viz kapitola 11.
 
 **Zrušení naplánovaných úloh při stornu/zamčení záznamu.** Při potvrzení
 skutečného nástupu/odchodu (s případným zamčením nedokončených
@@ -856,106 +831,7 @@ jestli tam nezůstaly starší zaseknuté úlohy tohoto typu.
 
 ---
 
-## 11. Finální vyhodnocení zkušební doby a PDF pro HR
-
-Finální uložení vyhodnocení zkušební doby funguje jinak než běžné cron e-maily.
-
-Při finálním uložení aplikace:
-
-1. uloží vyplněné vyhodnocení,
-2. označí request jako `COMPLETED`,
-3. vytvoří aktivní záznam vyhodnocení,
-4. vygeneruje PDF,
-5. odešle PDF na HR,
-6. zapíše událost do historie.
-
-Toto se děje přímo při finálním uložení formuláře, protože e-mail obsahuje aktuálně vygenerovanou PDF přílohu.
-
-### 11.1 Rozpracované uložení
-
-Rozpracované uložení formuláře pouze uloží data.
-
-Nemá:
-
-- odesílat e-mail,
-- generovat PDF,
-- zobrazovat hlášku, že e-mail byl odeslán,
-- uzavírat formulář jako dokončený.
-
-### 11.2 Finální uložení
-
-Finální uložení:
-
-- uloží formulář jako dokončený,
-- vygeneruje PDF,
-- odešle PDF na HR,
-- zobrazí úspěšnou hlášku.
-
-### 11.3 Revize / uložení změn
-
-Pokud je již dokončený formulář otevřený k úpravě:
-
-- po kliknutí na „Otevřít k úpravě“ má uživatel zůstat ve formuláři,
-- po kliknutí na „Uložit změny“ se revize uloží,
-- formulář se znovu uzavře,
-- vygeneruje se nové PDF,
-- aktuální PDF se znovu odešle HR,
-- změna se zapíše do historie.
-
-### 11.4 Vyjádření tajemníka – kompletní přehled, kdo dostane co a kdy
-
-Pokud vedoucí, který vyhodnocení zkušební doby vyplňuje, **není sám
-tajemník úřadu** (podle EOS, případně podle ručního přepisu tajemníka
-v nastavení), přidává se k finálnímu vyhodnocení druhá fáze. Vše níže
-se odesílá **přímo při dané akci, mimo `MailQueue`** – stejně jako
-finální PDF v kapitole 11.2.
-
-**Krok 1 – vedoucí odešle finální vyhodnocení**
-
-| Komu             | Co dostane                                                                                                                                                           | Kdy                                                                           |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| HR (`HR_EMAILS`) | E-mail s vygenerovaným PDF v příloze. Pokud je potřeba vyjádření tajemníka, text navíc uvádí, že vyhodnocení bylo zároveň odesláno tajemníkovi (jménem) k vyjádření. | Ihned po finálním uložení vedoucím                                            |
-| Tajemník úřadu   | E-mail s PDF v příloze a odkazem „Otevřít k vyjádření“ na stejný veřejný token, jaký měl vedoucí.                                                                    | Ihned po finálním uložení vedoucím (jen pokud je vyjádření tajemníka potřeba) |
-
-Pokud je vedoucí sám tajemníkem, tento krok 2 se přeskočí – HR dostane
-jen běžný e-mail z kroku 1, PDF neobsahuje druhou sekci.
-
-**Krok 2 – tajemník odešle své vyjádření (souhlas/nesouhlas, komentář, podpis)**
-
-| Komu                            | Co dostane                                                                                                                                                                                               | Kdy                                    |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| HR (`HR_EMAILS`)                | Nový e-mail s aktualizovaným PDF (obsahuje i sekci „Vyjádření tajemníka“). V textu e-mailu jsou **obě stanoviska najednou** – doporučení vedoucího (ANO/NE) i vyjádření tajemníka (souhlasí/nesouhlasí). | Ihned po odeslání vyjádření tajemníkem |
-| Vedoucí, který formulář vyplnil | Samostatný e-mail s informací, že se tajemník vyjádřil a jestli souhlasí, nebo nesouhlasí, včetně finálního PDF v příloze.                                                                               | Ihned po odeslání vyjádření tajemníkem |
-
-Pokud u odchozího/vedoucího chybí e-mail (`supervisorEmail`), tento
-druhý e-mail se přeskočí – posílá se jen HR e-mail s PDF.
-
-**Krok 3 – revize (HR formulář znovu odemkne, někdo ho upraví)**
-
-| Komu             | Co dostane                                     | Kdy                     |
-| ---------------- | ---------------------------------------------- | ----------------------- |
-| HR (`HR_EMAILS`) | Nový e-mail s aktuálním PDF po uložení revize. | Ihned po uložení revize |
-
-Revize sama o sobě neposílá nic tajemníkovi ani vedoucímu – jen HR.
-
-**Informační tabulka v e-mailech.** Všechny e-maily v krocích 1–3
-(pozvánka, připomínka, HR upomínka, PDF pro HR, žádost tajemníkovi,
-notifikace vedoucímu) mají ve své informační tabulce na konci řádek
-„Vedoucí / hodnotitel“ a „E-mail vedoucího“ – jméno a e-mail toho, kdo
-formulář vyplnil.
-
-**PDF.** Doporučení vedoucího odboru (ANO/NE, důvod) a vyjádření
-tajemníka (souhlasí/nesouhlasí, komentář) jsou v PDF každé ve vlastním
-ohraničeném rámečku, s podpisem a časem podpisu vpravo. Pokud vyjádření
-tajemníka není potřeba, PDF obsahuje jen první rámeček.
-
-**Kde se dá zjistit, co a komu bylo odesláno.** Historie vyhodnocení
-zkušební doby (`ProbationEvaluationEvent`, akce
-`TAJEMNIK_REVIEW_SENT` / `TAJEMNIK_REVIEWED` / `HR_INFO_SENT` /
-`EMAIL_FAILED`) – zobrazuje se přímo u detailu vyhodnocení v interní
-aplikaci.
-
----
+## 11. Dokončení výstupního listu a skupina osob k podpisu
 
 ### 11.5 Dokončení výstupního listu (exit checklist)
 
@@ -1254,33 +1130,6 @@ Ověřit:
 
 ---
 
-### 14.6 Finální vyhodnocení dlouho ukládá
-
-Finální uložení může trvat déle, protože aplikace:
-
-- ukládá data,
-- generuje PDF,
-- odesílá e-mail na HR,
-- zapisuje historii.
-
-Proto má UI zobrazovat loading stav typu „Ukládám a odesílám…“.
-
----
-
-### 14.7 Rozpracované uložení ukazuje hlášku o odeslaném e-mailu
-
-To je chyba UI callbacku, ne nutně chyba backendu.
-
-Rozpracované uložení má pouze uložit draft. Nemá spouštět callback nebo toast určený pro odeslání e-mailu.
-
-Správné chování:
-
-- `draft` → uložit data, zobrazit hlášku o uložení rozpracované verze,
-- `final` → uložit, vygenerovat PDF, odeslat HR, zobrazit success,
-- `revision` → uložit změny, vygenerovat nové PDF, odeslat HR, zobrazit success.
-
----
-
 ## 15. Doporučený text pro předání
 
 Krátké shrnutí pro správce nebo vedoucího:
@@ -1288,7 +1137,7 @@ Krátké shrnutí pro správce nebo vedoucího:
 ```txt
 Crony v aplikaci nejsou spouštěné automaticky samotným Next.js kódem. Musí je volat externí plánovač, aktuálně ideálně GitHub Actions. Pro fungování je potřeba mít CRON_SECRET nastavený jak v běžící aplikaci, tak v GitHub Actions secrets. Hodnoty musí být stejné. GitHub dále potřebuje APP_URL, což je URL běžící instance aplikace.
 
-Cron probation-notifications hlídá vypršení odkazů k vyplnění nástupních dokumentů a posílá upozornění přímo (mimo MailQueue) – automatika k zkušební době je v něm dočasně vypnutá. Cron offboarding-notifications kontroluje plánované odchody (dosud bez potvrzeného skutečného konce) a blížící se konec pracovního poměru u nedokončených výstupních listů – posílá souhrnnou upomínku pro HR (jestli je potřeba poslat pozvánku, nebo jen upozornit, že list není hotový) i cílenou připomínku přímo konkrétnímu příjemci ze skupiny naposledy uložené přes „Odeslat všem k podpisu“, který ještě nepodepsal, přes MailQueue. Samotné odesílání front provádí cron mail-worker, který zpracovává MailQueue a posílá e-maily přes Resend.
+Cron probation-notifications hlídá vypršení odkazů k vyplnění nástupních dokumentů a posílá upozornění přímo (mimo MailQueue). Cron offboarding-notifications kontroluje plánované odchody (dosud bez potvrzeného skutečného konce) a blížící se konec pracovního poměru u nedokončených výstupních listů – posílá souhrnnou upomínku pro HR (jestli je potřeba poslat pozvánku, nebo jen upozornit, že list není hotový) i cílenou připomínku přímo konkrétnímu příjemci ze skupiny naposledy uložené přes „Odeslat všem k podpisu“, který ještě nepodepsal, přes MailQueue. Samotné odesílání front provádí cron mail-worker, který zpracovává MailQueue a posílá e-maily přes Resend.
 
 Oba kontrolní crony mají v aplikaci běžet jen jednou denně v 8:00 pražského času, proto mají v GitHub Actions nastavené schedule na dvě UTC hodnoty (6 a 7) kvůli letnímu/zimnímu času – endpoint sám pozná, který běh je ten správný.
 
@@ -1324,10 +1173,8 @@ Doporučené dokumentovat:
 
 ## 17. Rychlá odpověď na otázku „co to dělá?“
 
-Cron `probation-notifications` automaticky hlídá vypršení odkazů k vyplnění nástupních dokumentů a posílá upozornění zaměstnanci (3 dny předem) i HR (v den vypršení). Navíc HR upozorní na dokumenty a žádost o pracovnělékařskou prohlídku, které ještě vůbec nebyly odeslány – 7 dní po založení záznamu nástupu, pak opakovaně každé 3 dny (obě upozornění se v jeden den spojí do jednoho e-mailu). Dál hlídá, jestli po plánovaném dni nástupu někdo potvrdil skutečný nástup, a jestli jsou nástupní dokumenty i žádost hotové na 100 % a HR to ještě neoznačila jako hotové/zamčené – obojí opakovaně po 3 dnech. Automatika k zkušební době je v něm od verze 0.14.0 odpojená a od verze 0.15.0 je celé vyhodnocení zkušební doby vypnuté i mimo cron – agendu přebírá Systemizace.
+Cron `probation-notifications` automaticky hlídá vypršení odkazů k vyplnění nástupních dokumentů a posílá upozornění zaměstnanci (3 dny předem) i HR (v den vypršení). Navíc HR upozorní na dokumenty a žádost o pracovnělékařskou prohlídku, které ještě vůbec nebyly odeslány – 7 dní po založení záznamu nástupu, pak opakovaně každé 3 dny (obě upozornění se v jeden den spojí do jednoho e-mailu). Dál hlídá, jestli po plánovaném dni nástupu někdo potvrdil skutečný nástup, a jestli jsou nástupní dokumenty i žádost hotové na 100 % a HR to ještě neoznačila jako hotové/zamčené – obojí opakovaně po 3 dnech.
 
 Cron pro blížící se konec pracovního poměru automaticky hlídá plánované odchody (dosud bez potvrzeného skutečného konce). Dřív než se vůbec odešlou první pozvánky k podpisu zkontroluje, že HR má vyplněného vedoucího odboru a rozhodnutý střet zájmů (od 1 měsíce před koncem, u krátké výpovědní doby hned). Po odeslání pozvánek pak na škále 14/7/5/3/2/1/0 dní předem posílá cílené připomínky konkrétním nepodepsaným příjemcům (s poznámkou podle jejich role) a na stejné dny i souhrnný report pro HR, kdo ještě nepodepsal. Od plánovaného konce opakovaně po 3 dnech upozorňuje HR, pokud nikdo nepotvrdil, že k odchodu skutečně došlo, a stejně opakovaně po 3 dnech hlídá i opačný případ – hotový a podepsaný výstupní list, který v appce ještě není uzamčený.
 
 Mail worker následně bere připravené zprávy z e-mailové fronty a fyzicky je odesílá přes Resend.
-
-Finálně vyplněné vyhodnocení zkušební doby se řeší samostatně: při finálním uložení se vygeneruje PDF a odešle se HR.

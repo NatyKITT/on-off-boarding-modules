@@ -9,6 +9,7 @@ import { z, ZodError } from "zod"
 
 import { prisma } from "@/lib/db"
 import { canReadEmployeeChanges, canWriteEmployeeChanges } from "@/lib/rbac"
+import { resolveSupervisorPositionByPersonalNumber } from "@/lib/supervisor-snapshot-sync"
 
 export const dynamic = "force-dynamic"
 export const fetchCache = "force-no-store"
@@ -31,6 +32,18 @@ const createSchema = z.object({
 
   supervisorName: z.preprocess(emptyToNull, z.string().nullable().optional()),
   supervisorEmail: z.preprocess(emptyToNull, z.string().nullable().optional()),
+  supervisorPosition: z.preprocess(
+    emptyToNull,
+    z.string().nullable().optional()
+  ),
+  supervisorDepartment: z.preprocess(
+    emptyToNull,
+    z.string().nullable().optional()
+  ),
+  supervisorUnitName: z.preprocess(
+    emptyToNull,
+    z.string().nullable().optional()
+  ),
 
   oldTitleBefore: z.preprocess(emptyToNull, z.string().nullable().optional()),
   newTitleBefore: z.preprocess(emptyToNull, z.string().nullable().optional()),
@@ -69,6 +82,9 @@ type EmployeeChangeWithTargets = {
 
   supervisorName: string | null
   supervisorEmail: string | null
+  supervisorPosition: string | null
+  supervisorDepartment: string | null
+  supervisorUnitName: string | null
 
   oldTitleBefore: string | null
   newTitleBefore: string | null
@@ -201,6 +217,23 @@ export async function GET() {
       },
     })
 
+    await Promise.all(
+      records.map(async (record) => {
+        if (record.supervisorPosition || record.supervisorDepartment) return
+
+        const resolved = await resolveSupervisorPositionByPersonalNumber(
+          record.personalNumber
+        )
+        if (!resolved) return
+
+        await prisma.employeeChange.update({
+          where: { id: record.id },
+          data: resolved,
+        })
+        Object.assign(record, resolved)
+      })
+    )
+
     const personalNumbers = uniquePersonalNumbers(records)
     const onboardingCountByPersonalNumber = new Map<string, number>()
     const onboardingCancelledCountByPersonalNumber = new Map<string, number>()
@@ -312,6 +345,9 @@ export async function POST(request: NextRequest) {
 
         supervisorName: data.supervisorName ?? null,
         supervisorEmail: data.supervisorEmail ?? null,
+        supervisorPosition: data.supervisorPosition ?? null,
+        supervisorDepartment: data.supervisorDepartment ?? null,
+        supervisorUnitName: data.supervisorUnitName ?? null,
 
         oldTitleBefore: data.oldTitleBefore ?? null,
         newTitleBefore: data.newTitleBefore ?? null,

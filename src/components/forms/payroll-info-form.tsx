@@ -27,6 +27,7 @@ import {
 } from "@/lib/validations/employment-documents"
 
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -144,11 +145,15 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
     lastName: props.employeeMeta?.lastName ?? "",
     birthSurnameDiffers: undefined,
     birthSurname: "",
+    noTitleBefore: false,
     titleBefore: props.employeeMeta?.titleBefore ?? "",
+    noTitleAfter: false,
     titleAfter: props.employeeMeta?.titleAfter ?? "",
+    noAcademicDegrees: false,
     academicDegrees: "",
     maritalStatus: "UNSTATED",
     birthDate: "",
+    isForeigner: false,
     birthNumber: "",
     birthPlace: "",
     birthDistrict: "",
@@ -238,6 +243,10 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
   const birthSurnameDiffers = watch("birthSurnameDiffers") as
     | boolean
     | undefined
+  const isForeigner = watch("isForeigner") as boolean | undefined
+  const noTitleBefore = watch("noTitleBefore") as boolean | undefined
+  const noTitleAfter = watch("noTitleAfter") as boolean | undefined
+  const noAcademicDegrees = watch("noAcademicDegrees") as boolean | undefined
   const citizenship = watch("citizenship")
   const hasChildren = watch("hasChildren") as boolean | undefined
   const healthInsuranceCompany = watch("healthInsuranceCompany")
@@ -402,6 +411,110 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
             </p>
           </div>
 
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="space-y-1">
+              <Label>
+                Titul před jménem{" "}
+                {!noTitleBefore && <span className="text-destructive">*</span>}
+              </Label>
+              <Input
+                {...register("titleBefore")}
+                disabled={isDisabled || noTitleBefore === true}
+              />
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="payroll-no-title-before"
+                  checked={noTitleBefore === true}
+                  disabled={isDisabled}
+                  onCheckedChange={(checked) =>
+                    setValue("noTitleBefore", checked === true, {
+                      shouldValidate: true,
+                    })
+                  }
+                />
+                <Label
+                  htmlFor="payroll-no-title-before"
+                  className="cursor-pointer font-normal"
+                >
+                  Nemám titul před jménem
+                </Label>
+              </div>
+              {errors.titleBefore && (
+                <p className="text-xs text-destructive">
+                  {errors.titleBefore.message as string}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label>
+                Titul za jménem{" "}
+                {!noTitleAfter && <span className="text-destructive">*</span>}
+              </Label>
+              <Input
+                {...register("titleAfter")}
+                disabled={isDisabled || noTitleAfter === true}
+              />
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="payroll-no-title-after"
+                  checked={noTitleAfter === true}
+                  disabled={isDisabled}
+                  onCheckedChange={(checked) =>
+                    setValue("noTitleAfter", checked === true, {
+                      shouldValidate: true,
+                    })
+                  }
+                />
+                <Label
+                  htmlFor="payroll-no-title-after"
+                  className="cursor-pointer font-normal"
+                >
+                  Nemám titul za jménem
+                </Label>
+              </div>
+              {errors.titleAfter && (
+                <p className="text-xs text-destructive">
+                  {errors.titleAfter.message as string}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label>
+                Akademické hodnosti{" "}
+                {!noAcademicDegrees && (
+                  <span className="text-destructive">*</span>
+                )}
+              </Label>
+              <Input
+                {...register("academicDegrees")}
+                disabled={isDisabled || noAcademicDegrees === true}
+              />
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="payroll-no-academic-degrees"
+                  checked={noAcademicDegrees === true}
+                  disabled={isDisabled}
+                  onCheckedChange={(checked) =>
+                    setValue("noAcademicDegrees", checked === true, {
+                      shouldValidate: true,
+                    })
+                  }
+                />
+                <Label
+                  htmlFor="payroll-no-academic-degrees"
+                  className="cursor-pointer font-normal"
+                >
+                  Nemám akademické hodnosti
+                </Label>
+              </div>
+              {errors.academicDegrees && (
+                <p className="text-xs text-destructive">
+                  {errors.academicDegrees.message as string}
+                </p>
+              )}
+            </div>
+          </div>
+
           <div className="space-y-2">
             <Label>
               Liší se Vaše rodné příjmení od současného?{" "}
@@ -510,16 +623,33 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
               )}
             </div>
             <div className="space-y-1">
-              <Label>Rodné číslo</Label>
+              <Label>
+                Rodné číslo{" "}
+                {!isForeigner && <span className="text-destructive">*</span>}
+              </Label>
               <Input
                 {...register("birthNumber")}
                 placeholder="např. 900101/1234"
-                disabled={isDisabled}
+                disabled={isDisabled || isForeigner === true}
               />
-              <p className="text-xs text-muted-foreground">
-                Cizinci, kteří nemají přiděleno rodné číslo, ponechají toto pole
-                prázdné.
-              </p>
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="payroll-is-foreigner"
+                  checked={isForeigner === true}
+                  disabled={isDisabled}
+                  onCheckedChange={(checked) =>
+                    setValue("isForeigner", checked === true, {
+                      shouldValidate: true,
+                    })
+                  }
+                />
+                <Label
+                  htmlFor="payroll-is-foreigner"
+                  className="cursor-pointer font-normal"
+                >
+                  Jsem cizinec, nemám přidělené české rodné číslo
+                </Label>
+              </div>
               {errors.birthNumber && (
                 <p className="text-xs text-destructive">
                   {errors.birthNumber.message as string}

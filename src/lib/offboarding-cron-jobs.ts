@@ -181,6 +181,23 @@ export function resolveManagerNotificationEmails(
   return Array.from(new Set([data.managerEmail.trim(), ...substituteEmails]))
 }
 
+export function resolveRowKeySignatoryEmails(
+  data: ExitChecklistData,
+  rowKey: string
+): string[] {
+  return Array.from(
+    new Set(
+      (data.signatureRecipients ?? [])
+        .filter(
+          (recipient) =>
+            !recipient.revokedAt && recipient.rowKeys?.includes(rowKey)
+        )
+        .map((recipient) => recipient.email.trim())
+        .filter(Boolean)
+    )
+  )
+}
+
 function dayCountLabelCs(days: number): string {
   if (days <= 0) return "dnes"
   if (days === 1) return "1 den"

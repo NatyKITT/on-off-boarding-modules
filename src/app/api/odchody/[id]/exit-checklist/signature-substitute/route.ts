@@ -301,9 +301,13 @@ export async function POST(
           employeeDepartment: offboardingForRemoval.department,
           employmentEndDate: removalEmploymentEndDate,
           signUrl: removalSignUrl,
-          substituteName: substituteNameDirect || substituteEmail,
-          substitutePosition: substitutePositionDirect || undefined,
-          substituteDepartment: substituteDepartmentDirect || undefined,
+          substitutes: [
+            {
+              name: substituteNameDirect || substituteEmail,
+              position: substitutePositionDirect || undefined,
+              department: substituteDepartmentDirect || undefined,
+            },
+          ],
           roleNote: removalRoleNote,
           pendingItems: removalOriginalPendingItems,
           removed: true,
@@ -519,6 +523,21 @@ export async function POST(
               ? EXIT_CHECKLIST_SECTION_C_ROLE_NOTE
               : null
 
+      const otherActiveSubstitutes = uniqueRecipients.filter(
+        (recipient) =>
+          recipient &&
+          typeof recipient === "object" &&
+          (recipient as { substituteForKey?: string }).substituteForKey ===
+            substituteForKeyToAssign &&
+          !(recipient as { revokedAt?: string }).revokedAt &&
+          recipientIdentityKey(recipient as { email: string }) !== substituteKey
+      ) as {
+        name?: string
+        email?: string
+        position?: string
+        department?: string
+      }[]
+
       await sendSignatureSubstituteNoticeEmail({
         to: original.email ?? originalEmail,
         employeeName,
@@ -526,11 +545,18 @@ export async function POST(
         employeeDepartment: offboarding.department,
         employmentEndDate,
         signUrl,
-        substituteName:
-          substituteNameDirect || substitute.name || substituteEmail,
-        substitutePosition: substitutePositionDirect || substitute.position,
-        substituteDepartment:
-          substituteDepartmentDirect || substitute.department,
+        substitutes: [
+          {
+            name: substituteNameDirect || substitute.name || substituteEmail,
+            position: substitutePositionDirect || substitute.position,
+            department: substituteDepartmentDirect || substitute.department,
+          },
+          ...otherActiveSubstitutes.map((s) => ({
+            name: s.name || s.email || "",
+            position: s.position,
+            department: s.department,
+          })),
+        ],
         roleNote,
         isFirstInvite,
       })

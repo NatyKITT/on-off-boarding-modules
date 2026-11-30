@@ -401,34 +401,36 @@ export function DocumentsOverviewClient() {
   const [error, setError] = useState<string | null>(null)
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        setLoading(true)
-        setError(null)
+  const loadRows = React.useCallback(async () => {
+    try {
+      setLoading(true)
+      setError(null)
 
-        const res = await fetch("/api/dokumenty/prehled", {
-          cache: "no-store",
-        })
+      const res = await fetch("/api/dokumenty/prehled", {
+        cache: "no-store",
+      })
 
-        if (!res.ok) {
-          throw new Error("Nepodařilo se načíst přehled dokumentů.")
-        }
-
-        const json = (await res.json()) as { rows: PersonRow[] }
-        setRows(json.rows ?? [])
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Nepodařilo se načíst přehled dokumentů."
-        )
-      } finally {
-        setLoading(false)
-        setHasLoadedOnce(true)
+      if (!res.ok) {
+        throw new Error("Nepodařilo se načíst přehled dokumentů.")
       }
-    })()
+
+      const json = (await res.json()) as { rows: PersonRow[] }
+      setRows(json.rows ?? [])
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Nepodařilo se načíst přehled dokumentů."
+      )
+    } finally {
+      setLoading(false)
+      setHasLoadedOnce(true)
+    }
   }, [])
+
+  useEffect(() => {
+    void loadRows()
+  }, [loadRows])
 
   const {
     query: searchQuery,
@@ -498,8 +500,8 @@ export function DocumentsOverviewClient() {
       <div className="min-w-0">
         <h1 className="text-3xl font-bold tracking-tight">Dokumenty</h1>
         <p className="text-muted-foreground">
-          Přehled stavu vyplnění nástupních dokumentů, vyhodnocení zkušební doby
-          a výstupních listů napříč všemi záznamy.
+          Přehled stavu vyplnění nástupních dokumentů a výstupních listů napříč
+          všemi záznamy.
         </p>
       </div>
 

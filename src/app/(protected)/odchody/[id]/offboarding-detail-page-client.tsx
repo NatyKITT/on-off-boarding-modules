@@ -5,7 +5,13 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { format } from "date-fns"
 import { cs } from "date-fns/locale"
-import { AlertTriangle, ArrowLeft, CheckCircle, XCircle } from "lucide-react"
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle,
+  UserCheck,
+  XCircle,
+} from "lucide-react"
 
 import { useIsReadonly } from "@/hooks/use-current-role"
 
@@ -13,6 +19,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Separator } from "@/components/ui/separator"
+import { PersonSnapshotCard } from "@/components/common/person-snapshot-card"
 import {
   OffboardingFormUnified,
   type FormValues,
@@ -89,7 +96,7 @@ function SuccessModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <div className="flex items-center gap-4">
-          <CheckCircle className="size-12 text-green-500" />
+          <CheckCircle className="size-12 text-green-500 dark:text-green-400" />
           <div className="space-y-2">
             <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
             <p className="text-sm text-muted-foreground">{message}</p>
@@ -116,7 +123,7 @@ function ErrorModal({ open, onOpenChange, title, message }: ErrorModalProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <div className="flex items-center gap-4">
-          <XCircle className="size-12 text-red-500" />
+          <XCircle className="size-12 text-red-500 dark:text-red-400" />
           <div className="space-y-2">
             <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
             <p className="text-sm text-muted-foreground">{message}</p>
@@ -376,13 +383,21 @@ export function OffboardingDetailPageClient({ data }: Props) {
             </p>
           )}
           {Boolean(data.supervisorName || data.supervisorEmail) && (
-            <p>
-              <strong>Vedoucí odboru:</strong>{" "}
-              {data.supervisorName || data.supervisorEmail}
-              {data.supervisorName && data.supervisorEmail
-                ? ` (${data.supervisorEmail})`
-                : ""}
-            </p>
+            <div>
+              <strong>Vedoucí odboru:</strong>
+              <div className="mt-1 max-w-sm">
+                <PersonSnapshotCard
+                  icon={UserCheck}
+                  iconClassName="text-blue-600 dark:text-blue-400"
+                  size="md"
+                  name={data.supervisorName}
+                  email={data.supervisorEmail}
+                  position={data.supervisorPosition}
+                  department={data.supervisorDepartment}
+                  unitName={data.supervisorUnitName}
+                />
+              </div>
+            </div>
           )}
           <p>
             <strong>Poznámka:</strong> {data.notes ?? "–"}

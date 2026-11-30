@@ -185,13 +185,30 @@ function buildInitialRecipients(
     (s) => s.emails.length > 0
   ).flatMap((s) => {
     const parsed = parseSignatoryName(s.name)
-    return s.emails.map((email) => ({
-      name: parsed.name,
-      email,
-      rowKeys: s.rowKeys,
-      ...(parsed.position ? { position: parsed.position } : {}),
-      ...(parsed.department ? { department: parsed.department } : {}),
-    }))
+    return s.emails.flatMap((email) => {
+      const primaryId = generateRecipientId()
+      const primary: Recipient = {
+        id: primaryId,
+        name: parsed.name,
+        email,
+        rowKeys: s.rowKeys,
+        ...(parsed.position ? { position: parsed.position } : {}),
+        ...(parsed.department ? { department: parsed.department } : {}),
+      }
+      const substitutes: Recipient[] = (s.defaultSubstitutes ?? []).map(
+        (sub) => ({
+          id: generateRecipientId(),
+          name: sub.name,
+          email: sub.email,
+          rowKeys: s.rowKeys,
+          behalfLabel: parsed.name,
+          substituteForKey: `id::${primaryId}`,
+          ...(sub.position ? { position: sub.position } : {}),
+          ...(sub.department ? { department: sub.department } : {}),
+        })
+      )
+      return [primary, ...substitutes]
+    })
   })
 
   base.push(...signatories)
@@ -231,7 +248,7 @@ function buildInitialRecipients(
     })
   }
 
-  return base.map((r) => ({ ...r, id: generateRecipientId() }))
+  return ensureRecipientIds(base)
 }
 
 function isValidEmail(email: string) {
@@ -272,6 +289,19 @@ function formatPositionDepartment(
   return [position, department].filter(Boolean).join(" - ")
 }
 
+function formatPersonFullLabel(person: {
+  name: string
+  position?: string
+  department?: string
+}): string {
+  return [
+    person.name,
+    formatPositionDepartment(person.position, person.department),
+  ]
+    .filter(Boolean)
+    .join(", ")
+}
+
 export function SignatureRecipientsDialog({
   offboardingId,
   employeeName,
@@ -309,9 +339,10 @@ export function SignatureRecipientsDialog({
   const [managerContactPickerOpen, setManagerContactPickerOpen] =
     useState(false)
   const [kitt6PickerOpen, setKitt6PickerOpen] = useState(false)
-  const [spisovkaPickerOpen, setSpisovkaPickerOpen] = useState<
-    [boolean, boolean]
-  >([false, false])
+  const [spisovkaPickerOpen, setSpisovkaPickerOpen] = useState<boolean[]>([
+    false,
+    false,
+  ])
   const [managerCardEditing, setManagerCardEditing] = useState(false)
   const [sectionBCardEditing, setSectionBCardEditing] = useState(false)
   const [sectionCCardEditing, setSectionCCardEditing] = useState(false)
@@ -334,23 +365,19 @@ export function SignatureRecipientsDialog({
   const [respKitt6Position, setRespKitt6Position] = useState("")
   const [respKitt6Department, setRespKitt6Department] = useState("")
   const [respKitt6Email, setRespKitt6Email] = useState("")
-  const [spisovkaCardEditing, setSpisovkaCardEditing] = useState<
-    [boolean, boolean]
-  >([false, false])
-  const [respSpisovkaName, setRespSpisovkaName] = useState<[string, string]>([
+  const [spisovkaCardEditing, setSpisovkaCardEditing] = useState<boolean[]>([
+    false,
+    false,
+  ])
+  const [respSpisovkaName, setRespSpisovkaName] = useState<string[]>(["", ""])
+  const [respSpisovkaPosition, setRespSpisovkaPosition] = useState<string[]>([
     "",
     "",
   ])
-  const [respSpisovkaPosition, setRespSpisovkaPosition] = useState<
-    [string, string]
-  >(["", ""])
   const [respSpisovkaDepartment, setRespSpisovkaDepartment] = useState<
-    [string, string]
+    string[]
   >(["", ""])
-  const [respSpisovkaEmail, setRespSpisovkaEmail] = useState<[string, string]>([
-    "",
-    "",
-  ])
+  const [respSpisovkaEmail, setRespSpisovkaEmail] = useState<string[]>(["", ""])
   const [respError, setRespError] = useState<string | null>(null)
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -389,9 +416,12 @@ export function SignatureRecipientsDialog({
   const [pendingSaveConfirm, setPendingSaveConfirm] = useState(false)
   const [substituteRemovalConfirm, setSubstituteRemovalConfirm] = useState<{
     original: Recipient
-    substitute: Recipient
+    substitutes: Recipient[]
   } | null>(null)
   const [pendingRemovalKeys, setPendingRemovalKeys] = useState<Set<string>>(
+    new Set()
+  )
+  const [dismissedDefaultRows, setDismissedDefaultRows] = useState<Set<string>>(
     new Set()
   )
   const [lastSentByName, setLastSentByName] = useState<string | null>(null)
@@ -434,7 +464,10 @@ export function SignatureRecipientsDialog({
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [editName, setEditName] = useState("")
   const [editEmail, setEditEmail] = useState("")
+  const [editPosition, setEditPosition] = useState("")
+  const [editDepartment, setEditDepartment] = useState("")
   const [editError, setEditError] = useState<string | null>(null)
+  const [editPickerOpen, setEditPickerOpen] = useState(false)
 
   const [replaceTarget, setReplaceTarget] = useState<Recipient | null>(null)
   const [replaceTargetRoleKey, setReplaceTargetRoleKey] = useState<
@@ -493,9 +526,13 @@ export function SignatureRecipientsDialog({
     activeRecipients.length > 0 &&
     activeRecipients.every((r) => selectedKeys.has(entryIdentityKey(r)))
 
-  const substitutesByOriginalKey = new Map<string, Recipient>()
+  const substitutesByOriginalKey = new Map<string, Recipient[]>()
   activeRecipients.forEach((r) => {
-    if (r.substituteForKey) substitutesByOriginalKey.set(r.substituteForKey, r)
+    if (r.substituteForKey) {
+      const list = substitutesByOriginalKey.get(r.substituteForKey) ?? []
+      list.push(r)
+      substitutesByOriginalKey.set(r.substituteForKey, list)
+    }
   })
 
   const toInviteNew = activeRecipients.filter(
@@ -507,12 +544,16 @@ export function SignatureRecipientsDialog({
   const pendingNewInvites = toInviteNew.length
   const pendingNewInviteEmails =
     groupRecipientsForInviteSend(toInviteNew).length
+  const toInviteNewEmails = new Set(
+    toInviteNew.map((r) => r.email.trim().toLowerCase())
+  )
   const pendingOriginalNotifications = new Set(
     toInviteNew
       .filter((r) => r.substituteForKey)
       .map((r) => resolveOriginalBySubstituteKey(r.substituteForKey as string))
       .filter((original): original is Recipient => Boolean(original))
       .map((original) => original.email.trim().toLowerCase())
+      .filter((email) => !toInviteNewEmails.has(email))
   ).size
   const pendingSendTotal = pendingNewInviteEmails + pendingOriginalNotifications
   const pendingRemovals = toRevoke.length
@@ -575,7 +616,7 @@ export function SignatureRecipientsDialog({
     normalizeCompare(respKitt6Email) !==
       normalizeCompare(kitt6OptionContact?.email)
 
-  const spisovkaCardDirty: [boolean, boolean] = [0, 1].map((i) => {
+  const spisovkaCardDirty: boolean[] = respSpisovkaName.map((_, i) => {
     const contact = spisovkaContacts?.[i]
     return (
       normalizeCompare(respSpisovkaName[i]) !==
@@ -587,7 +628,7 @@ export function SignatureRecipientsDialog({
       normalizeCompare(respSpisovkaEmail[i]) !==
         normalizeCompare(contact?.email)
     )
-  }) as [boolean, boolean]
+  })
 
   const contactsDirty =
     employeeCardDirty ||
@@ -851,23 +892,32 @@ export function SignatureRecipientsDialog({
       setRespKitt6Position(kitt6OptionContact?.position ?? "")
       setRespKitt6Department(kitt6OptionContact?.department ?? "")
       setRespKitt6Email(kitt6OptionContact?.email ?? "")
-      setSpisovkaCardEditing([false, false])
-      setRespSpisovkaName([
-        spisovkaContacts?.[0]?.name ?? "",
-        spisovkaContacts?.[1]?.name ?? "",
-      ])
-      setRespSpisovkaPosition([
-        spisovkaContacts?.[0]?.position ?? "",
-        spisovkaContacts?.[1]?.position ?? "",
-      ])
-      setRespSpisovkaDepartment([
-        spisovkaContacts?.[0]?.department ?? "",
-        spisovkaContacts?.[1]?.department ?? "",
-      ])
-      setRespSpisovkaEmail([
-        spisovkaContacts?.[0]?.email ?? "",
-        spisovkaContacts?.[1]?.email ?? "",
-      ])
+      const spisovkaCount = Math.max(2, spisovkaContacts?.length ?? 0)
+      setSpisovkaCardEditing(Array.from({ length: spisovkaCount }, () => false))
+      setRespSpisovkaName(
+        Array.from(
+          { length: spisovkaCount },
+          (_, i) => spisovkaContacts?.[i]?.name ?? ""
+        )
+      )
+      setRespSpisovkaPosition(
+        Array.from(
+          { length: spisovkaCount },
+          (_, i) => spisovkaContacts?.[i]?.position ?? ""
+        )
+      )
+      setRespSpisovkaDepartment(
+        Array.from(
+          { length: spisovkaCount },
+          (_, i) => spisovkaContacts?.[i]?.department ?? ""
+        )
+      )
+      setRespSpisovkaEmail(
+        Array.from(
+          { length: spisovkaCount },
+          (_, i) => spisovkaContacts?.[i]?.email ?? ""
+        )
+      )
       setRespError(null)
       void loadRecipients()
     }
@@ -879,10 +929,9 @@ export function SignatureRecipientsDialog({
     const sectionBEmail = respSectionBEmail.trim().toLowerCase()
     const sectionCEmail = respSectionCEmail.trim().toLowerCase()
     const kitt6Email = respKitt6Email.trim().toLowerCase()
-    const spisovkaEmails: [string, string] = [
-      respSpisovkaEmail[0].trim().toLowerCase(),
-      respSpisovkaEmail[1].trim().toLowerCase(),
-    ]
+    const spisovkaEmails = respSpisovkaEmail.map((email) =>
+      email.trim().toLowerCase()
+    )
 
     const sectionCDivergedFromManager =
       sectionCTouched &&
@@ -895,11 +944,10 @@ export function SignatureRecipientsDialog({
       !sectionBEmail ||
       !sectionCEmail ||
       !kitt6Email ||
-      !spisovkaEmails[0] ||
-      !spisovkaEmails[1]
+      spisovkaEmails.some((email) => !email)
     ) {
       throw new Error(
-        "E-mail zaměstnance, vedoucího odboru, odpovědné osoby za sekci B, za sekci C, kontakt KITT6 i oba kontakty spisové služby jsou povinné."
+        "E-mail zaměstnance, vedoucího odboru, odpovědné osoby za sekci B, za sekci C, kontakt KITT6 i všechny kontakty spisové služby jsou povinné."
       )
     }
 
@@ -934,8 +982,8 @@ export function SignatureRecipientsDialog({
             department: respKitt6Department.trim(),
             email: kitt6Email,
           },
-          spisovkaContacts: [0, 1].map((i) => ({
-            name: respSpisovkaName[i].trim(),
+          spisovkaContacts: respSpisovkaName.map((name, i) => ({
+            name: name.trim(),
             position: respSpisovkaPosition[i].trim(),
             department: respSpisovkaDepartment[i].trim(),
             email: spisovkaEmails[i],
@@ -993,8 +1041,8 @@ export function SignatureRecipientsDialog({
       email: kitt6Email,
     })
     onSpisovkaContactsChange?.(
-      [0, 1].map((i) => ({
-        name: respSpisovkaName[i].trim(),
+      respSpisovkaName.map((name, i) => ({
+        name: name.trim(),
         position: respSpisovkaPosition[i].trim(),
         department: respSpisovkaDepartment[i].trim(),
         email: spisovkaEmails[i],
@@ -1005,7 +1053,7 @@ export function SignatureRecipientsDialog({
     setSectionBCardEditing(false)
     setSectionCCardEditing(false)
     setKitt6CardEditing(false)
-    setSpisovkaCardEditing([false, false])
+    setSpisovkaCardEditing(respSpisovkaName.map(() => false))
   }
 
   function discardAndClose() {
@@ -1512,33 +1560,25 @@ export function SignatureRecipientsDialog({
     setRespKitt6Department(employee.department || "")
   }
 
-  function handleSpisovkaPersonSelected(index: 0 | 1, employee: EmployeeItem) {
+  function handleSpisovkaPersonSelected(index: number, employee: EmployeeItem) {
     const name = joinNameWithTitles({
       titleBefore: employee.titleBefore,
       name: employee.name,
       surname: employee.surname,
       titleAfter: employee.titleAfter,
     })
-    setRespSpisovkaName((prev) => {
-      const next = [...prev] as [string, string]
-      next[index] = name
-      return next
-    })
-    setRespSpisovkaEmail((prev) => {
-      const next = [...prev] as [string, string]
-      next[index] = employee.email ?? ""
-      return next
-    })
-    setRespSpisovkaPosition((prev) => {
-      const next = [...prev] as [string, string]
-      next[index] = employee.positionName || ""
-      return next
-    })
-    setRespSpisovkaDepartment((prev) => {
-      const next = [...prev] as [string, string]
-      next[index] = employee.department || ""
-      return next
-    })
+    setSpisovkaFieldAt(setRespSpisovkaName, index, name)
+    setSpisovkaFieldAt(setRespSpisovkaEmail, index, employee.email ?? "")
+    setSpisovkaFieldAt(
+      setRespSpisovkaPosition,
+      index,
+      employee.positionName || ""
+    )
+    setSpisovkaFieldAt(
+      setRespSpisovkaDepartment,
+      index,
+      employee.department || ""
+    )
   }
 
   function handleSubstitutePersonSelected(employee: EmployeeItem) {
@@ -1578,23 +1618,47 @@ export function SignatureRecipientsDialog({
 
   function confirmRemoveSubstituteToo() {
     if (!substituteRemovalConfirm) return
-    const { original, substitute } = substituteRemovalConfirm
+    const { original, substitutes } = substituteRemovalConfirm
     setSubstituteRemovalConfirm(null)
     finishRemoval(original)
-    finishRemoval(substitute)
+    substitutes.forEach((substitute) => finishRemoval(substitute))
+  }
+
+  function rowKeysDismissKey(rowKeys?: string[]): string {
+    return (rowKeys ?? []).slice().sort().join("|")
   }
 
   function requestRemovePending(target: Recipient) {
     const key = entryIdentityKey(target)
-    const linkedSubstitute = substitutesByOriginalKey.get(key)
-    if (linkedSubstitute) {
+    const linkedSubstitutes = substitutesByOriginalKey.get(key) ?? []
+    const hasConfirmedSubstitute = linkedSubstitutes.some((s) => s.invitedAt)
+
+    if (hasConfirmedSubstitute) {
       setSubstituteRemovalConfirm({
         original: target,
-        substitute: linkedSubstitute,
+        substitutes: linkedSubstitutes,
       })
       return
     }
-    markPendingRemoval(target)
+
+    if (target.rowKeys?.length) {
+      const dismissKey = rowKeysDismissKey(target.rowKeys)
+      setDismissedDefaultRows((prev) => new Set(prev).add(dismissKey))
+    }
+
+    const removeKeys = new Set([
+      key,
+      ...linkedSubstitutes.map((s) => entryIdentityKey(s)),
+    ])
+    setRecipients((prev) =>
+      prev.filter((r) => !removeKeys.has(entryIdentityKey(r)))
+    )
+    setSelectedKeys((prev) => {
+      if (![...removeKeys].some((k) => prev.has(k))) return prev
+      const next = new Set(prev)
+      removeKeys.forEach((k) => next.delete(k))
+      return next
+    })
   }
 
   function isLawSignatoryRecipient(r: Recipient): boolean {
@@ -1610,11 +1674,11 @@ export function SignatureRecipientsDialog({
 
     const target = activeRecipients.find((r) => entryIdentityKey(r) === key)
     if (target?.invitedAt && selectedKeys.has(key)) {
-      const linkedSubstitute = substitutesByOriginalKey.get(key)
-      if (linkedSubstitute) {
+      const linkedSubstitutes = substitutesByOriginalKey.get(key)
+      if (linkedSubstitutes && linkedSubstitutes.length > 0) {
         setSubstituteRemovalConfirm({
           original: target,
-          substitute: linkedSubstitute,
+          substitutes: linkedSubstitutes,
         })
         return
       }
@@ -1689,11 +1753,28 @@ export function SignatureRecipientsDialog({
     setEditingKey(entryIdentityKey(target))
     setEditName(target.name)
     setEditEmail(target.email)
+    setEditPosition(target.position ?? "")
+    setEditDepartment(target.department ?? "")
     setEditError(null)
   }
 
   function cancelEdit() {
     setEditingKey(null)
+    setEditError(null)
+  }
+
+  function handleEditPersonSelected(employee: EmployeeItem) {
+    setEditName(
+      joinNameWithTitles({
+        titleBefore: employee.titleBefore,
+        name: employee.name,
+        surname: employee.surname,
+        titleAfter: employee.titleAfter,
+      })
+    )
+    setEditEmail(employee.email ?? "")
+    setEditPosition(employee.positionName ?? "")
+    setEditDepartment(employee.department ?? "")
     setEditError(null)
   }
 
@@ -1724,9 +1805,18 @@ export function SignatureRecipientsDialog({
 
     const targetKey = entryIdentityKey(target)
 
+    const position = editPosition.trim()
+    const department = editDepartment.trim()
+
     const next = recipients.map((r) =>
       entryIdentityKey(r) === targetKey
-        ? { ...r, name: name || email, email }
+        ? {
+            ...r,
+            name: name || email,
+            email,
+            ...(position ? { position } : { position: undefined }),
+            ...(department ? { department } : { department: undefined }),
+          }
         : r
     )
 
@@ -1952,7 +2042,13 @@ export function SignatureRecipientsDialog({
       : undefined
 
     const linkedSubstitute = linkedRoleKey
-      ? substitutesByOriginalKey.get(roleSubstituteKey(linkedRoleKey))
+      ? substitutesByOriginalKey
+          .get(roleSubstituteKey(linkedRoleKey))
+          ?.find(
+            (s) =>
+              s.email.trim().toLowerCase() ===
+              substitute.email.trim().toLowerCase()
+          )
       : undefined
 
     performCancel(substitute)
@@ -1966,9 +2062,7 @@ export function SignatureRecipientsDialog({
       linkedRoleKey &&
       linkedRecipient &&
       linkedSubstitute &&
-      entryIdentityKey(linkedSubstitute) !== key &&
-      linkedSubstitute.email.trim().toLowerCase() ===
-        substitute.email.trim().toLowerCase()
+      entryIdentityKey(linkedSubstitute) !== key
     ) {
       setCrossSectionPrompt({
         message: `Zrušit zastoupení stejné osoby i u ${
@@ -2166,7 +2260,7 @@ export function SignatureRecipientsDialog({
     const key = roleKey
       ? entryIdentityKey({ id: roleKey, email: target.email })
       : entryIdentityKey(target)
-    if (substitutesByOriginalKey.get(key)) {
+    if ((substitutesByOriginalKey.get(key)?.length ?? 0) > 0) {
       setError(
         "Nejprve zrušte zastoupení u této role, pak teprve osobu vyměňte."
       )
@@ -2597,11 +2691,13 @@ export function SignatureRecipientsDialog({
 
       const substituteForOriginalKey = new Map<
         string,
-        (typeof toInviteNew)[number]
+        (typeof toInviteNew)[number][]
       >()
       for (const r of toInviteNew) {
         if (r.substituteForKey) {
-          substituteForOriginalKey.set(r.substituteForKey, r)
+          const list = substituteForOriginalKey.get(r.substituteForKey) ?? []
+          list.push(r)
+          substituteForOriginalKey.set(r.substituteForKey, list)
         }
       }
       const mergedOriginalKeys = new Set<string>()
@@ -2621,7 +2717,7 @@ export function SignatureRecipientsDialog({
             ? resolveOriginalBySubstituteKey(r.substituteForKey)
             : undefined
 
-          const pendingSubstitute = !r.substituteForKey
+          const pendingSubstitutes = !r.substituteForKey
             ? substituteForOriginalKey.get(key)
             : undefined
 
@@ -2665,13 +2761,14 @@ export function SignatureRecipientsDialog({
                       behalfOfEmail: original?.email ?? null,
                     }
                   : { rowKeys: ownRowKeys }),
-                ...(pendingSubstitute
+                ...(pendingSubstitutes && pendingSubstitutes.length > 0
                   ? {
-                      substituteName: pendingSubstitute.name,
-                      substituteEmail: pendingSubstitute.email,
-                      substitutePosition: pendingSubstitute.position ?? null,
-                      substituteDepartment:
-                        pendingSubstitute.department ?? null,
+                      substitutes: pendingSubstitutes.map((substitute) => ({
+                        name: substitute.name,
+                        email: substitute.email,
+                        position: substitute.position ?? null,
+                        department: substitute.department ?? null,
+                      })),
                     }
                   : {}),
                 ...(alsoActingOnBehalfOf.length > 0
@@ -2687,7 +2784,7 @@ export function SignatureRecipientsDialog({
             throw new Error(json.error ?? "Nepodařilo se odeslat.")
           }
           resultByKey.set(key, { status: "fulfilled" })
-          if (pendingSubstitute) {
+          if (pendingSubstitutes && pendingSubstitutes.length > 0) {
             mergedOriginalKeys.add(key)
           }
           for (const extra of [...extras, ...directExtras]) {
@@ -3107,7 +3204,7 @@ export function SignatureRecipientsDialog({
     if (entryIdentityKey(substituteTarget) !== targetKey) return null
 
     return (
-      <div className="space-y-2 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+      <div className="space-y-2 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-100">
         <p className="font-medium">Zastoupení za {substituteTarget.name}</p>
         <p className="text-xs">
           Po potvrzení tlačítkem dole se odešlou dvě zprávy: nově vybranému
@@ -3160,7 +3257,9 @@ export function SignatureRecipientsDialog({
         </div>
 
         {substituteError && (
-          <p className="text-xs text-red-600">{substituteError}</p>
+          <p className="text-xs text-red-600 dark:text-red-400">
+            {substituteError}
+          </p>
         )}
 
         <div className="flex justify-end gap-2">
@@ -3201,7 +3300,7 @@ export function SignatureRecipientsDialog({
     if (entryIdentityKey(replaceTarget) !== targetKey) return null
 
     return (
-      <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100">
         <p className="font-medium">
           Vyměnit osobu u role „{replaceTarget.name}“
         </p>
@@ -3256,7 +3355,11 @@ export function SignatureRecipientsDialog({
           />
         </div>
 
-        {replaceError && <p className="text-xs text-red-600">{replaceError}</p>}
+        {replaceError && (
+          <p className="text-xs text-red-600 dark:text-red-400">
+            {replaceError}
+          </p>
+        )}
 
         <div className="flex justify-end gap-2">
           <Button
@@ -3291,7 +3394,7 @@ export function SignatureRecipientsDialog({
   function renderEmployeeCard() {
     const isConfirmed = hasExistingList && !employeeCardDirty
     const cardStateClass = isConfirmed
-      ? "border-emerald-300 bg-emerald-50"
+      ? "border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/30"
       : "border-border bg-muted/30"
 
     if (employeeCardEditing) {
@@ -3334,12 +3437,14 @@ export function SignatureRecipientsDialog({
 
     if (!respEmployeeEmail) {
       return (
-        <div className="w-full rounded-md border border-dashed border-amber-300 bg-amber-50 p-2 sm:w-72">
+        <div className="w-full rounded-md border border-dashed border-amber-300 bg-amber-50 p-2 dark:border-amber-700 dark:bg-amber-950/30 sm:w-72">
           <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
             Zaměstnanec (odcházející)
           </p>
-          <p className="text-xs text-amber-800">Chybí vyplněný e-mail.</p>
-          <div className="mt-2 flex justify-end border-t border-amber-200 pt-2">
+          <p className="text-xs text-amber-800 dark:text-amber-300">
+            Chybí vyplněný e-mail.
+          </p>
+          <div className="mt-2 flex justify-end border-t border-amber-200 pt-2 dark:border-amber-900/60">
             <Button
               type="button"
               size="sm"
@@ -3362,7 +3467,7 @@ export function SignatureRecipientsDialog({
 
     return (
       <div
-        className={`w-full rounded-md border p-2 sm:min-h-[136px] sm:min-w-72 ${cardStateClass}`}
+        className={`size-full rounded-md border p-2 sm:min-h-[136px] sm:min-w-72 ${cardStateClass}`}
       >
         <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
           Zaměstnanec (odcházející)
@@ -3371,29 +3476,29 @@ export function SignatureRecipientsDialog({
           <div className="flex min-w-0 items-start gap-2">
             {selectionVisible && (
               <Checkbox
-                className="mt-0.5 size-3.5 shrink-0 bg-white"
+                className="mt-0.5 size-3.5 shrink-0 bg-background"
                 checked={selectionChecked}
                 onCheckedChange={() => toggleSelected(selectionKey)}
               />
             )}
             <div className="min-w-0 text-left">
               <p
-                className={`whitespace-nowrap text-sm font-medium ${
+                className={`break-words text-sm font-medium ${
                   isConfirmed ? "text-foreground" : "text-muted-foreground"
                 }`}
               >
                 {employeeName || "—"}
               </p>
-              <p className="overflow-x-auto whitespace-nowrap font-mono text-xs text-muted-foreground">
+              <p className="break-all font-mono text-xs text-muted-foreground">
                 {respEmployeeEmail || "—"}
               </p>
               {employeePosition && (
-                <p className="whitespace-nowrap text-[11px] text-muted-foreground">
+                <p className="break-words text-[11px] text-muted-foreground">
                   {employeePosition}
                 </p>
               )}
               {employeeDepartment && (
-                <p className="whitespace-nowrap text-[11px] text-muted-foreground">
+                <p className="break-words text-[11px] text-muted-foreground">
                   {employeeDepartment}
                 </p>
               )}
@@ -3402,14 +3507,14 @@ export function SignatureRecipientsDialog({
           {isConfirmed ? (
             <Badge
               variant="outline"
-              className="shrink-0 border-emerald-300 bg-emerald-100 text-[10px] text-emerald-800"
+              className="shrink-0 border-emerald-300 bg-emerald-100 text-[10px] text-emerald-800 dark:border-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300"
             >
               Potvrzeno
             </Badge>
           ) : (
             <Badge
               variant="outline"
-              className="shrink-0 border-amber-300 bg-amber-100 text-[10px] text-amber-800"
+              className="shrink-0 border-amber-300 bg-amber-100 text-[10px] text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
             >
               Nepotvrzeno
             </Badge>
@@ -3514,16 +3619,16 @@ export function SignatureRecipientsDialog({
 
     if (!fields.email) {
       return (
-        <div className="w-full rounded-md border border-dashed border-amber-300 bg-amber-50 p-2 sm:w-72">
+        <div className="w-full rounded-md border border-dashed border-amber-300 bg-amber-50 p-2 dark:border-amber-700 dark:bg-amber-950/30 sm:w-72">
           {fields.cardLabel && (
             <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
               {fields.cardLabel}
             </p>
           )}
-          <p className="text-xs text-amber-800">
+          <p className="text-xs text-amber-800 dark:text-amber-300">
             {fields.emptyStateMessage ?? "Chybí vyplněný kontakt."}
           </p>
-          <div className="mt-2 flex justify-end border-t border-amber-200 pt-2">
+          <div className="mt-2 flex justify-end border-t border-amber-200 pt-2 dark:border-amber-900/60">
             <Button
               type="button"
               size="sm"
@@ -3558,26 +3663,27 @@ export function SignatureRecipientsDialog({
       (selectionKey ? pendingRemovalKeys.has(selectionKey) : false)
     const isConfirmed = hasExistingList && !fields.dirty && !willBeRemoved
     const cardStateClass = willBeRemoved
-      ? "border-red-300 bg-red-50"
+      ? "border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-950/30"
       : isConfirmed
-        ? "border-emerald-300 bg-emerald-50"
-        : "border-border bg-muted/30"
+        ? "border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/30"
+        : "border-border bg-card"
 
     const substituteOwnerKey = fields.roleKey
       ? entryIdentityKey({ id: fields.roleKey, email: fields.email })
       : entryIdentityKey({ email: fields.email })
-    const linkedSubstitute =
+    const linkedSubstitutes =
       substitutesByOriginalKey.get(substituteOwnerKey) ??
       (fields.roleKey === "sectionC" && !sectionCTouched
         ? substitutesByOriginalKey.get(
             entryIdentityKey({ id: "manager", email: fields.email })
           )
-        : undefined)
+        : undefined) ??
+      []
 
     return (
       <Fragment>
         <div
-          className={`w-full rounded-md border p-2 sm:min-h-[136px] sm:min-w-72 ${cardStateClass}`}
+          className={`size-full rounded-md border p-2 sm:min-h-[136px] sm:min-w-72 ${cardStateClass}`}
         >
           {fields.cardLabel && (
             <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -3588,29 +3694,29 @@ export function SignatureRecipientsDialog({
             <div className="flex min-w-0 items-start gap-2">
               {selectionKey && selectionVisible && (
                 <Checkbox
-                  className="mt-0.5 size-3.5 shrink-0 bg-white"
+                  className="mt-0.5 size-3.5 shrink-0 bg-background"
                   checked={selectionChecked}
                   onCheckedChange={() => toggleSelected(selectionKey)}
                 />
               )}
               <div className="min-w-0 text-left">
                 <p
-                  className={`whitespace-nowrap text-sm font-medium ${
+                  className={`break-words text-sm font-medium ${
                     isConfirmed ? "text-foreground" : "text-muted-foreground"
                   }`}
                 >
                   {fields.name || "—"}
                 </p>
-                <p className="overflow-x-auto whitespace-nowrap font-mono text-xs text-muted-foreground">
+                <p className="break-all font-mono text-xs text-muted-foreground">
                   {fields.email || "—"}
                 </p>
                 {fields.position && (
-                  <p className="whitespace-nowrap text-[11px] text-muted-foreground">
+                  <p className="break-words text-[11px] text-muted-foreground">
                     {fields.position}
                   </p>
                 )}
                 {fields.department && (
-                  <p className="whitespace-nowrap text-[11px] text-muted-foreground">
+                  <p className="break-words text-[11px] text-muted-foreground">
                     {fields.department}
                   </p>
                 )}
@@ -3619,26 +3725,37 @@ export function SignatureRecipientsDialog({
             {willBeRemoved ? (
               <Badge
                 variant="outline"
-                className="shrink-0 border-red-300 bg-red-100 text-[10px] text-red-800"
+                className="shrink-0 border-red-300 bg-red-100 text-[10px] text-red-800 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300"
               >
                 Bude odebráno
               </Badge>
             ) : isConfirmed ? (
               <Badge
                 variant="outline"
-                className="shrink-0 border-emerald-300 bg-emerald-100 text-[10px] text-emerald-800"
+                className="shrink-0 border-emerald-300 bg-emerald-100 text-[10px] text-emerald-800 dark:border-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300"
               >
                 Potvrzeno
               </Badge>
             ) : (
               <Badge
                 variant="outline"
-                className="shrink-0 border-amber-300 bg-amber-100 text-[10px] text-amber-800"
+                className="shrink-0 border-amber-300 bg-amber-100 text-[10px] text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
               >
                 Nepotvrzeno
               </Badge>
             )}
           </div>
+          {linkedSubstitutes.length > 0 && (
+            <Badge
+              variant="outline"
+              className="mt-1 border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-900/60 dark:bg-purple-950/30 dark:text-purple-400"
+            >
+              Zastupuje:{" "}
+              {linkedSubstitutes
+                .map((s) => formatPersonFullLabel(s))
+                .join(" | ")}
+            </Badge>
+          )}
           <div className="mt-2 flex flex-wrap gap-1 border-t pt-2">
             <Button
               type="button"
@@ -3655,19 +3772,19 @@ export function SignatureRecipientsDialog({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7 gap-1 border-amber-300 bg-background text-xs text-amber-800 hover:bg-amber-50"
+                className="h-7 gap-1 border-amber-300 bg-background text-xs text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-950/30"
                 onClick={fields.onReplace}
               >
                 <ArrowLeftRight className="size-3" />
                 Vyměnit
               </Button>
             )}
-            {fields.offerSubstitute && fields.email && !linkedSubstitute && (
+            {fields.offerSubstitute && fields.email && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7 gap-1 border-purple-300 bg-background text-xs text-purple-800 hover:bg-purple-50"
+                className="h-7 gap-1 border-purple-300 bg-background text-xs text-purple-800 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-300 dark:hover:bg-purple-950/30"
                 onClick={() => {
                   const effectiveRoleKey =
                     fields.substituteRoleKey ?? fields.roleKey
@@ -3689,7 +3806,9 @@ export function SignatureRecipientsDialog({
                 }}
               >
                 <Repeat className="size-3" />
-                Zastoupit
+                {linkedSubstitutes.length > 0
+                  ? "Přidat dalšího zástupce"
+                  : "Zastoupit"}
               </Button>
             )}
             {fields.onReset && (
@@ -3699,8 +3818,8 @@ export function SignatureRecipientsDialog({
                 variant="outline"
                 className={
                   fields.resetIcon === "trash"
-                    ? "h-7 gap-1 border-red-200 bg-background text-xs text-red-600 hover:bg-red-50"
-                    : "h-7 gap-1 border-amber-300 bg-background text-xs text-amber-800 hover:bg-amber-50"
+                    ? "h-7 gap-1 border-red-200 bg-background text-xs text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30"
+                    : "h-7 gap-1 border-amber-300 bg-background text-xs text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-950/30"
                 }
                 title={fields.resetTitle}
                 onClick={fields.onReset}
@@ -3716,93 +3835,32 @@ export function SignatureRecipientsDialog({
               </Button>
             )}
           </div>
-          {linkedSubstitute &&
-            (() => {
-              const linkedSubstituteKey = entryIdentityKey(linkedSubstitute)
-              const linkedSubstituteChecked =
-                selectedKeys.has(linkedSubstituteKey)
-              const linkedSubstituteWillBeRemoved =
-                Boolean(linkedSubstitute.invitedAt) && !linkedSubstituteChecked
-              const linkedSubstituteBoxClass = linkedSubstituteWillBeRemoved
-                ? "border-red-300 bg-red-50"
-                : "border-purple-200 bg-purple-50"
-              const linkedSubstituteLabelClass = linkedSubstituteWillBeRemoved
-                ? "text-red-700"
-                : "text-purple-700"
-              const linkedSubstituteNameClass = linkedSubstituteWillBeRemoved
-                ? "text-red-900"
-                : "text-purple-900"
-              return (
-                <div
-                  className={`mt-2 flex items-start justify-between gap-2 rounded-md border p-2 ${linkedSubstituteBoxClass}`}
-                >
-                  <div className="flex min-w-0 items-start gap-2">
-                    {selectionVisible && (
-                      <Checkbox
-                        className="mt-0.5 size-3.5 shrink-0 bg-white"
-                        checked={linkedSubstituteChecked}
-                        disabled={
-                          removalLocked && Boolean(linkedSubstitute.invitedAt)
-                        }
-                        title={
-                          removalLocked && Boolean(linkedSubstitute.invitedAt)
-                            ? removalLockedReason
-                            : undefined
-                        }
-                        onCheckedChange={() =>
-                          toggleSelected(linkedSubstituteKey)
-                        }
-                      />
-                    )}
-                    <div className="min-w-0 text-left">
-                      <p
-                        className={`text-[10px] font-semibold uppercase tracking-wide ${linkedSubstituteLabelClass}`}
-                      >
-                        {linkedSubstituteWillBeRemoved
-                          ? "Zástup – bude odebrán"
-                          : `Zástup${!linkedSubstitute.invitedAt ? " – nepotvrzeno" : ""}`}
-                      </p>
-                      <p
-                        className={`whitespace-nowrap text-sm font-medium ${linkedSubstituteNameClass}`}
-                      >
-                        {linkedSubstitute.name}
-                      </p>
-                      <p className="overflow-x-auto whitespace-nowrap font-mono text-xs text-purple-700">
-                        {linkedSubstitute.email}
-                      </p>
-                      {linkedSubstitute.position && (
-                        <p className="whitespace-nowrap text-[11px] text-purple-700">
-                          {linkedSubstitute.position}
-                        </p>
-                      )}
-                      {linkedSubstitute.department && (
-                        <p className="whitespace-nowrap text-[11px] text-purple-700">
-                          {linkedSubstitute.department}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 shrink-0 gap-1 border-gray-300 bg-white text-xs hover:bg-gray-50"
-                    disabled={
-                      removalLocked && Boolean(linkedSubstitute.invitedAt)
-                    }
-                    title={
-                      removalLocked && Boolean(linkedSubstitute.invitedAt)
-                        ? removalLockedReason
-                        : undefined
-                    }
-                    onClick={() => cancelSubstitute(linkedSubstitute)}
-                  >
-                    <Repeat className="size-3" />
-                    Zrušit
-                  </Button>
-                </div>
-              )
-            })()}
+          {linkedSubstitutes.length > 0 && (
+            <div className="mt-2 flex items-center gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                Zástup{linkedSubstitutes.length > 1 ? "y" : ""}
+              </span>
+              <div className="h-px flex-1 bg-border" />
+            </div>
+          )}
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
+            {linkedSubstitutes.map((linkedSubstitute) => (
+              <div
+                className="w-full sm:w-[calc(50%-0.375rem)]"
+                key={entryIdentityKey(linkedSubstitute)}
+              >
+                {renderSingleAssignee(
+                  linkedSubstitute,
+                  false,
+                  formatPersonFullLabel({
+                    name: fields.name || fields.email,
+                    position: fields.position,
+                    department: fields.department,
+                  })
+                )}
+              </div>
+            ))}
+          </div>
         </div>
         {renderSubstituteFormFor(substituteOwnerKey)}
         {fields.roleKey === "manager" &&
@@ -3997,86 +4055,145 @@ export function SignatureRecipientsDialog({
     })
   }
 
-  function renderSpisovkaCard(index: 0 | 1) {
+  function setSpisovkaFieldAt(
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    index: number,
+    value: string
+  ) {
+    setter((prev) => prev.map((v, i) => (i === index ? value : v)))
+  }
+
+  function removeSpisovkaContactAt(index: number) {
+    setRespSpisovkaName((prev) => prev.filter((_, i) => i !== index))
+    setRespSpisovkaPosition((prev) => prev.filter((_, i) => i !== index))
+    setRespSpisovkaDepartment((prev) => prev.filter((_, i) => i !== index))
+    setRespSpisovkaEmail((prev) => prev.filter((_, i) => i !== index))
+    setSpisovkaCardEditing((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  function addSpisovkaContact() {
+    setRespSpisovkaName((prev) => [...prev, ""])
+    setRespSpisovkaPosition((prev) => [...prev, ""])
+    setRespSpisovkaDepartment((prev) => [...prev, ""])
+    setRespSpisovkaEmail((prev) => [...prev, ""])
+    setSpisovkaCardEditing((prev) => [...prev, true])
+    setSpisovkaPickerOpen((prev) => [...prev, false])
+  }
+
+  function renderSpisovkaCard(index: number) {
     return renderContactCard({
       editing: spisovkaCardEditing[index],
       onToggleEdit: () =>
-        setSpisovkaCardEditing((prev) => {
-          const next = [...prev] as [boolean, boolean]
-          next[index] = !next[index]
-          return next
-        }),
+        setSpisovkaCardEditing((prev) =>
+          prev.map((v, i) => (i === index ? !v : v))
+        ),
       onOpenPicker: () =>
-        setSpisovkaPickerOpen((prev) => {
-          const next = [...prev] as [boolean, boolean]
-          next[index] = true
-          return next
-        }),
+        setSpisovkaPickerOpen((prev) =>
+          prev.map((v, i) => (i === index ? true : v))
+        ),
       name: respSpisovkaName[index],
       position: respSpisovkaPosition[index],
       department: respSpisovkaDepartment[index],
       email: respSpisovkaEmail[index],
       dirty: spisovkaCardDirty[index],
-      onReset: () => {
-        setRespSpisovkaName((prev) => {
-          const next = [...prev] as [string, string]
-          next[index] = ""
-          return next
-        })
-        setRespSpisovkaPosition((prev) => {
-          const next = [...prev] as [string, string]
-          next[index] = ""
-          return next
-        })
-        setRespSpisovkaDepartment((prev) => {
-          const next = [...prev] as [string, string]
-          next[index] = ""
-          return next
-        })
-        setRespSpisovkaEmail((prev) => {
-          const next = [...prev] as [string, string]
-          next[index] = ""
-          return next
-        })
-      },
-      resetTitle: "Odebere tento kontakt spisové služby.",
+      onReset:
+        index < 2
+          ? () => {
+              setSpisovkaFieldAt(setRespSpisovkaName, index, "")
+              setSpisovkaFieldAt(setRespSpisovkaPosition, index, "")
+              setSpisovkaFieldAt(setRespSpisovkaDepartment, index, "")
+              setSpisovkaFieldAt(setRespSpisovkaEmail, index, "")
+            }
+          : () => removeSpisovkaContactAt(index),
+      resetTitle:
+        index < 2
+          ? "Odebere tento kontakt spisové služby."
+          : "Odebere tuto osobu ze seznamu kontaktů spisové služby.",
       resetLabel: "Odebrat",
       resetIcon: "trash" as const,
       onReplace: () =>
-        setSpisovkaCardEditing((prev) => {
-          const next = [...prev] as [boolean, boolean]
-          next[index] = true
-          return next
-        }),
+        setSpisovkaCardEditing((prev) =>
+          prev.map((v, i) => (i === index ? true : v))
+        ),
       onNameChange: (value) =>
-        setRespSpisovkaName((prev) => {
-          const next = [...prev] as [string, string]
-          next[index] = value
-          return next
-        }),
+        setSpisovkaFieldAt(setRespSpisovkaName, index, value),
       onPositionChange: (value) =>
-        setRespSpisovkaPosition((prev) => {
-          const next = [...prev] as [string, string]
-          next[index] = value
-          return next
-        }),
+        setSpisovkaFieldAt(setRespSpisovkaPosition, index, value),
       onDepartmentChange: (value) =>
-        setRespSpisovkaDepartment((prev) => {
-          const next = [...prev] as [string, string]
-          next[index] = value
-          return next
-        }),
+        setSpisovkaFieldAt(setRespSpisovkaDepartment, index, value),
       onEmailChange: (value) =>
-        setRespSpisovkaEmail((prev) => {
-          const next = [...prev] as [string, string]
-          next[index] = value
-          return next
-        }),
+        setSpisovkaFieldAt(setRespSpisovkaEmail, index, value),
       offerSubstitute: false,
       cardLabel: `Kontakt spisová služba ${index + 1}`,
       emptyStateMessage:
         "Chybí vyplněný kontakt spisové služby – finální PDF výstupního listu mu nebude odesláno.",
     })
+  }
+
+  function renderInlineEditFields(target: Recipient) {
+    return (
+      <div className="flex flex-col gap-1">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 gap-1 border-purple-300 bg-background text-xs text-purple-800 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-300 dark:hover:bg-purple-950/30"
+          onClick={() => setEditPickerOpen(true)}
+        >
+          <Search className="size-3" />
+          Vybrat jinou osobu z EOS
+        </Button>
+        <Input
+          value={editName}
+          onChange={(e) => setEditName(e.target.value)}
+          placeholder="Jméno"
+          className="h-7 py-1 text-xs"
+        />
+        <Input
+          value={editEmail}
+          onChange={(e) => setEditEmail(e.target.value)}
+          placeholder="email@praha6.cz"
+          className="h-7 py-1 text-xs"
+        />
+        <Input
+          value={editPosition}
+          onChange={(e) => setEditPosition(e.target.value)}
+          placeholder="Funkce"
+          className="h-7 py-1 text-xs"
+        />
+        <Input
+          value={editDepartment}
+          onChange={(e) => setEditDepartment(e.target.value)}
+          placeholder="Odbor/oddělení"
+          className="h-7 py-1 text-xs"
+        />
+        {editError && (
+          <p className="text-xs text-red-600 dark:text-red-400">{editError}</p>
+        )}
+        <div className="flex justify-end gap-1">
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="size-7 text-emerald-700 dark:text-emerald-400"
+            onClick={() => void confirmEdit(target)}
+            title="Uložit"
+          >
+            <Check className="size-3.5" />
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="size-7 text-muted-foreground"
+            onClick={cancelEdit}
+            title="Zrušit úpravu"
+          >
+            <X className="size-3.5" />
+          </Button>
+        </div>
+      </div>
+    )
   }
 
   function renderSingleAssignee(
@@ -4087,35 +4204,27 @@ export function SignatureRecipientsDialog({
     const key = entryIdentityKey(r)
     const checked = selectedKeys.has(key)
     const sendError = sendErrors.get(key)
-    const substitute = substitutesByOriginalKey.get(key)
+    const substitutes = substitutesByOriginalKey.get(key) ?? []
     const canOfferSubstituteHere =
-      !isEmployeeRow &&
-      checked &&
-      !r.substituteForKey &&
-      !r.behalfLabel &&
-      !substitute
+      !isEmployeeRow && checked && !r.substituteForKey && !r.behalfLabel
     const willBeRemoved =
       (Boolean(r.invitedAt) && !checked) || pendingRemovalKeys.has(key)
     const isConfirmedSubstitute = Boolean(r.behalfLabel) && Boolean(r.invitedAt)
     const isConfirmed = Boolean(r.invitedAt) && !willBeRemoved
     const cardStateClass = willBeRemoved
-      ? "border-red-300 bg-red-50"
+      ? "border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-950/30"
       : isConfirmedSubstitute
-        ? "border-purple-300 bg-purple-50"
+        ? "border-purple-300 bg-purple-50 dark:border-purple-700 dark:bg-purple-950/30"
         : isConfirmed
-          ? "border-emerald-300 bg-emerald-50"
+          ? "border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/30"
           : "border-border bg-muted/30"
     const nameColorClass = !r.invitedAt
       ? "text-muted-foreground"
       : "text-foreground"
-    const substituteLabel = substitute
-      ? [
-          substitute.name,
-          formatPositionDepartment(substitute.position, substitute.department),
-        ]
-          .filter(Boolean)
-          .join(", ")
-      : null
+    const substituteLabel =
+      substitutes.length > 0
+        ? substitutes.map((s) => formatPersonFullLabel(s)).join(" | ")
+        : null
     const isEditing = editingKey === key
     const removeDisabled = removalLocked && Boolean(r.invitedAt) && checked
     const isSubstituteCard = Boolean(r.substituteForKey)
@@ -4124,129 +4233,17 @@ export function SignatureRecipientsDialog({
       return (
         <div
           key={key}
-          className={`w-full rounded-md border p-2 sm:min-h-[136px] sm:min-w-72 ${cardStateClass}`}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 items-start gap-2">
-              {selectionVisible && (
-                <Checkbox
-                  className="mt-0.5 size-3.5 shrink-0 bg-white"
-                  checked={checked}
-                  disabled={removeDisabled}
-                  title={removeDisabled ? removalLockedReason : undefined}
-                  onCheckedChange={() => toggleSelected(key)}
-                />
-              )}
-              <div className="min-w-0 text-left">
-                <p
-                  className={`whitespace-nowrap text-sm font-medium ${nameColorClass}`}
-                >
-                  {r.name}
-                </p>
-                <p className="overflow-x-auto whitespace-nowrap font-mono text-xs text-muted-foreground">
-                  {r.email}
-                </p>
-                {r.position && (
-                  <p className="whitespace-nowrap text-[11px] text-muted-foreground">
-                    {r.position}
-                  </p>
-                )}
-                {r.department && (
-                  <p className="whitespace-nowrap text-[11px] text-muted-foreground">
-                    {r.department}
-                  </p>
-                )}
-              </div>
-            </div>
-            {willBeRemoved ? (
-              <Badge
-                variant="outline"
-                className="shrink-0 border-red-300 bg-red-100 text-[10px] text-red-800"
-              >
-                Bude odebráno
-              </Badge>
-            ) : (
-              <Badge
-                variant="outline"
-                className="shrink-0 border-purple-300 bg-purple-100 text-[10px] text-purple-800"
-              >
-                Zástup{!r.invitedAt ? " – nepotvrzeno" : ""}
-              </Badge>
-            )}
-          </div>
-          {representedLabel && (
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Zastupuje za: {representedLabel}
-            </p>
-          )}
-          <div className="mt-2 flex justify-end border-t pt-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-7 gap-1 border-gray-300 bg-white text-xs hover:bg-gray-50"
-              disabled={removeDisabled}
-              title={removeDisabled ? removalLockedReason : undefined}
-              onClick={() => cancelSubstitute(r)}
-            >
-              <Repeat className="size-3" />
-              Zrušit zastoupení
-            </Button>
-          </div>
-        </div>
-      )
-    }
-
-    return (
-      <Fragment key={key}>
-        <div
-          className={`w-full rounded-md border p-2 sm:min-h-[136px] sm:min-w-72 ${cardStateClass}`}
+          className={`size-full rounded-md border p-2 sm:min-h-[136px] sm:min-w-72 ${cardStateClass}`}
         >
           {isEditing ? (
-            <div className="flex flex-col gap-1">
-              <Input
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                placeholder="Jméno"
-                className="h-7 py-1 text-xs"
-              />
-              <Input
-                value={editEmail}
-                onChange={(e) => setEditEmail(e.target.value)}
-                placeholder="email@praha6.cz"
-                className="h-7 py-1 text-xs"
-              />
-              {editError && <p className="text-xs text-red-600">{editError}</p>}
-              <div className="flex justify-end gap-1">
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-7 text-emerald-700"
-                  onClick={() => void confirmEdit(r)}
-                  title="Uložit"
-                >
-                  <Check className="size-3.5" />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-7 text-muted-foreground"
-                  onClick={cancelEdit}
-                  title="Zrušit úpravu"
-                >
-                  <X className="size-3.5" />
-                </Button>
-              </div>
-            </div>
+            renderInlineEditFields(r)
           ) : (
             <>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-start gap-2">
                   {selectionVisible && (
                     <Checkbox
-                      className="mt-0.5 size-3.5 shrink-0 bg-white"
+                      className="mt-0.5 size-3.5 shrink-0 bg-background"
                       checked={checked}
                       disabled={removeDisabled}
                       title={removeDisabled ? removalLockedReason : undefined}
@@ -4255,20 +4252,20 @@ export function SignatureRecipientsDialog({
                   )}
                   <div className="min-w-0 text-left">
                     <p
-                      className={`whitespace-nowrap text-sm font-medium ${nameColorClass}`}
+                      className={`break-words text-sm font-medium ${nameColorClass}`}
                     >
                       {r.name}
                     </p>
-                    <p className="overflow-x-auto whitespace-nowrap font-mono text-xs text-muted-foreground">
+                    <p className="break-all font-mono text-xs text-muted-foreground">
                       {r.email}
                     </p>
                     {r.position && (
-                      <p className="whitespace-nowrap text-[11px] text-muted-foreground">
+                      <p className="break-words text-[11px] text-muted-foreground">
                         {r.position}
                       </p>
                     )}
                     {r.department && (
-                      <p className="whitespace-nowrap text-[11px] text-muted-foreground">
+                      <p className="break-words text-[11px] text-muted-foreground">
                         {r.department}
                       </p>
                     )}
@@ -4277,45 +4274,142 @@ export function SignatureRecipientsDialog({
                 {willBeRemoved ? (
                   <Badge
                     variant="outline"
-                    className="shrink-0 border-red-300 bg-red-100 text-[10px] text-red-800"
+                    className="shrink-0 border-red-300 bg-red-100 text-[10px] text-red-800 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300"
                   >
                     Bude odebráno
-                  </Badge>
-                ) : !r.invitedAt ? (
-                  <Badge
-                    variant="outline"
-                    className="shrink-0 border-amber-300 bg-amber-100 text-[10px] text-amber-800"
-                  >
-                    Nepotvrzeno
-                  </Badge>
-                ) : isConfirmedSubstitute ? (
-                  <Badge
-                    variant="outline"
-                    className="shrink-0 border-purple-300 bg-purple-100 text-[10px] text-purple-800"
-                  >
-                    Zástup
                   </Badge>
                 ) : (
                   <Badge
                     variant="outline"
-                    className="shrink-0 border-emerald-300 bg-emerald-100 text-[10px] text-emerald-800"
+                    className="shrink-0 border-purple-300 bg-purple-100 text-[10px] text-purple-800 dark:border-purple-700 dark:bg-purple-900/20 dark:text-purple-300"
                   >
-                    Potvrzeno
+                    Zástup{!r.invitedAt ? " – nepotvrzeno" : ""}
                   </Badge>
                 )}
               </div>
-              {substituteLabel && (
+              {representedLabel && (
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Zastupuje za: {representedLabel}
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap justify-end gap-1 border-t pt-2">
+                {!r.invitedAt && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 gap-1 bg-background text-xs"
+                    onClick={() => startEdit(r)}
+                  >
+                    <Pencil className="size-3" />
+                    Upravit
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 border-red-200 bg-background text-xs text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30"
+                  disabled={removeDisabled}
+                  title={removeDisabled ? removalLockedReason : undefined}
+                  onClick={() => cancelSubstitute(r)}
+                >
+                  <Repeat className="size-3" />
+                  Zrušit zastupování
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      )
+    }
+
+    return (
+      <div
+        key={key}
+        className={`size-full rounded-md border p-2 sm:min-h-[136px] sm:min-w-72 ${cardStateClass}`}
+      >
+        {isEditing ? (
+          renderInlineEditFields(r)
+        ) : (
+          <>
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-start gap-2">
+                {selectionVisible && (
+                  <Checkbox
+                    className="mt-0.5 size-3.5 shrink-0 bg-background"
+                    checked={checked}
+                    disabled={removeDisabled}
+                    title={removeDisabled ? removalLockedReason : undefined}
+                    onCheckedChange={() => toggleSelected(key)}
+                  />
+                )}
+                <div className="min-w-0 text-left">
+                  <p
+                    className={`break-words text-sm font-medium ${nameColorClass}`}
+                  >
+                    {r.name}
+                  </p>
+                  <p className="break-all font-mono text-xs text-muted-foreground">
+                    {r.email}
+                  </p>
+                  {r.position && (
+                    <p className="break-words text-[11px] text-muted-foreground">
+                      {r.position}
+                    </p>
+                  )}
+                  {r.department && (
+                    <p className="break-words text-[11px] text-muted-foreground">
+                      {r.department}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {willBeRemoved ? (
                 <Badge
                   variant="outline"
-                  className="mt-1 border-purple-200 bg-purple-50 text-purple-700"
+                  className="shrink-0 border-red-300 bg-red-100 text-[10px] text-red-800 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300"
                 >
-                  Zastupuje: {substituteLabel}
+                  Bude odebráno
+                </Badge>
+              ) : !r.invitedAt ? (
+                <Badge
+                  variant="outline"
+                  className="shrink-0 border-amber-300 bg-amber-100 text-[10px] text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+                >
+                  Nepotvrzeno
+                </Badge>
+              ) : isConfirmedSubstitute ? (
+                <Badge
+                  variant="outline"
+                  className="shrink-0 border-purple-300 bg-purple-100 text-[10px] text-purple-800 dark:border-purple-700 dark:bg-purple-900/20 dark:text-purple-300"
+                >
+                  Zástup
+                </Badge>
+              ) : (
+                <Badge
+                  variant="outline"
+                  className="shrink-0 border-emerald-300 bg-emerald-100 text-[10px] text-emerald-800 dark:border-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300"
+                >
+                  Potvrzeno
                 </Badge>
               )}
-              {sendError && (
-                <p className="mt-1 text-xs text-red-600">{sendError}</p>
-              )}
-              <div className="mt-2 flex flex-wrap gap-1 border-t pt-2">
+            </div>
+            {substituteLabel && (
+              <Badge
+                variant="outline"
+                className="mt-1 border-purple-200 bg-purple-50 text-purple-700 dark:border-purple-900/60 dark:bg-purple-950/30 dark:text-purple-400"
+              >
+                Zastupuje: {substituteLabel}
+              </Badge>
+            )}
+            {sendError && (
+              <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                {sendError}
+              </p>
+            )}
+            <div className="mt-2 flex flex-wrap gap-1 border-t pt-2">
+              {!r.invitedAt && (
                 <Button
                   type="button"
                   size="sm"
@@ -4326,108 +4420,95 @@ export function SignatureRecipientsDialog({
                   <Pencil className="size-3" />
                   Upravit
                 </Button>
-                {!isEmployeeRow && r.invitedAt && !r.behalfLabel && (
+              )}
+              {!isEmployeeRow &&
+                !r.substituteForKey &&
+                !r.behalfLabel &&
+                (pendingRemovalKeys.has(key) ? (
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-7 gap-1 border-amber-300 bg-background text-xs text-amber-800 hover:bg-amber-50"
-                    onClick={() => requestReplace(r)}
-                  >
-                    <ArrowLeftRight className="size-3" />
-                    Vyměnit
-                  </Button>
-                )}
-                {!isEmployeeRow &&
-                  !r.substituteForKey &&
-                  !r.behalfLabel &&
-                  !substitute &&
-                  (pendingRemovalKeys.has(key) ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 gap-1 bg-background text-xs"
-                      onClick={() => unmarkPendingRemoval(key)}
-                    >
-                      <Repeat className="size-3" />
-                      Vrátit zpět
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="outline"
-                      className="size-7 border-red-200 bg-background text-red-600 hover:bg-red-50"
-                      disabled={removeDisabled}
-                      title={removeDisabled ? removalLockedReason : "Odebrat"}
-                      onClick={() => {
-                        if (r.invitedAt) {
-                          toggleSelected(key)
-                        } else {
-                          requestRemovePending(r)
-                        }
-                      }}
-                    >
-                      <Trash2 className="size-3" />
-                    </Button>
-                  ))}
-                {substitute ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 gap-1 border-gray-300 bg-white text-xs hover:bg-gray-50"
-                    onClick={() => cancelSubstitute(substitute)}
+                    className="h-7 gap-1 bg-background text-xs"
+                    onClick={() => unmarkPendingRemoval(key)}
                   >
                     <Repeat className="size-3" />
-                    Zrušit zastoupení
+                    Vrátit zpět
                   </Button>
                 ) : (
-                  canOfferSubstituteHere && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-7 gap-1 border-purple-300 bg-background text-xs text-purple-800 hover:bg-purple-50"
-                      onClick={() => {
-                        setSubstituteTarget(r)
-                        setSubstituteName("")
-                        setSubstituteEmail("")
-                        setSubstituteError(null)
-                      }}
-                    >
-                      <Repeat className="size-3" />
-                      Zastoupit
-                    </Button>
-                  )
-                )}
-              </div>
-            </>
-          )}
-        </div>
-        {renderSubstituteFormFor(key)}
-        {renderReplaceFormFor(key)}
-      </Fragment>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    className="size-7 border-red-200 bg-background text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30"
+                    disabled={removeDisabled}
+                    title={removeDisabled ? removalLockedReason : "Odebrat"}
+                    onClick={() => {
+                      if (r.invitedAt) {
+                        toggleSelected(key)
+                      } else {
+                        requestRemovePending(r)
+                      }
+                    }}
+                  >
+                    <Trash2 className="size-3" />
+                  </Button>
+                ))}
+              {substitutes.map((s) => (
+                <Button
+                  key={entryIdentityKey(s)}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 border-red-200 bg-background text-xs text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30"
+                  onClick={() => cancelSubstitute(s)}
+                >
+                  <Repeat className="size-3" />
+                  Zrušit zástup ({s.name})
+                </Button>
+              ))}
+              {canOfferSubstituteHere && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 border-purple-300 bg-background text-xs text-purple-800 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-300 dark:hover:bg-purple-950/30"
+                  onClick={() => {
+                    setSubstituteTarget(r)
+                    setSubstituteName("")
+                    setSubstituteEmail("")
+                    setSubstituteError(null)
+                  }}
+                >
+                  <Repeat className="size-3" />
+                  {substitutes.length > 0
+                    ? "Přidat dalšího zástupce"
+                    : "Zastoupit"}
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
     )
   }
 
-  function renderSignatoryRight(row: AgendaRow) {
+  function renderSignatoryFirstCard(row: AgendaRow) {
     const isAdding = addPersonRowKey === row.key
-    const isEmployeeRow = row.kind === "employee"
     const defaultContact =
-      row.recipients.length === 0
+      row.recipients.length === 0 &&
+      !dismissedDefaultRows.has(rowKeysDismissKey(row.rowKeys))
         ? getDefaultSignatoryContact(row.rowKeys)
         : null
     return (
-      <div className="flex w-full flex-col items-stretch gap-2">
+      <>
         {row.recipients.length === 0 && !isAdding && defaultContact && (
-          <div className="w-full rounded-md border p-2 sm:min-h-[136px] sm:min-w-72">
+          <div className="size-full rounded-md border p-2 sm:min-h-[136px] sm:min-w-72">
             <div className="flex items-start justify-between gap-2">
               <div className="flex min-w-0 items-start gap-2">
                 {selectionVisible && (
                   <Checkbox
-                    className="mt-0.5 size-3.5 shrink-0 bg-white"
+                    className="mt-0.5 size-3.5 shrink-0 bg-background"
                     checked={false}
                     title="Vybrat a potvrdit tuto osobu k podpisu"
                     onCheckedChange={() =>
@@ -4436,19 +4517,19 @@ export function SignatureRecipientsDialog({
                   />
                 )}
                 <div className="min-w-0 text-left">
-                  <p className="whitespace-nowrap text-sm font-medium text-muted-foreground">
+                  <p className="break-words text-sm font-medium text-muted-foreground">
                     {defaultContact.name}
                   </p>
-                  <p className="overflow-x-auto whitespace-nowrap font-mono text-xs text-muted-foreground">
+                  <p className="break-all font-mono text-xs text-muted-foreground">
                     {defaultContact.email}
                   </p>
                   {defaultContact.position && (
-                    <p className="whitespace-nowrap text-[11px] text-muted-foreground">
+                    <p className="break-words text-[11px] text-muted-foreground">
                       {defaultContact.position}
                     </p>
                   )}
                   {defaultContact.department && (
-                    <p className="whitespace-nowrap text-[11px] text-muted-foreground">
+                    <p className="break-words text-[11px] text-muted-foreground">
                       {defaultContact.department}
                     </p>
                   )}
@@ -4456,7 +4537,7 @@ export function SignatureRecipientsDialog({
               </div>
               <Badge
                 variant="outline"
-                className="shrink-0 border-amber-300 bg-amber-100 text-[10px] text-amber-800"
+                className="shrink-0 border-amber-300 bg-amber-100 text-[10px] text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
               >
                 Nepotvrzeno
               </Badge>
@@ -4486,7 +4567,7 @@ export function SignatureRecipientsDialog({
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-7 gap-1 border-purple-300 bg-background text-xs text-purple-800 hover:bg-purple-50"
+                className="h-7 gap-1 border-purple-300 bg-background text-xs text-purple-800 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-300 dark:hover:bg-purple-950/30"
                 onClick={() => {
                   setSubstituteTarget({
                     name: defaultContact.name,
@@ -4511,7 +4592,7 @@ export function SignatureRecipientsDialog({
                 type="button"
                 size="icon"
                 variant="outline"
-                className="size-7 border-red-200 bg-background text-red-600 hover:bg-red-50"
+                className="size-7 border-red-200 bg-background text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30"
                 title="Odebrat návrh a vybrat jiného"
                 onClick={() => requestAddPerson(row)}
               >
@@ -4527,26 +4608,82 @@ export function SignatureRecipientsDialog({
           )}
 
         {row.recipients.length === 0 && !isAdding && !defaultContact && (
-          <p className="text-xs italic text-muted-foreground sm:text-right">
+          <p className="w-full text-xs italic text-muted-foreground">
             Nikdo nepřiřazen.
           </p>
         )}
 
-        {row.recipients.map((r) => {
-          const substitute = substitutesByOriginalKey.get(entryIdentityKey(r))
-          return (
+        {row.recipients.length > 0 && (
+          <div className="flex size-full flex-col gap-2">
+            {renderSingleAssignee(row.recipients[0], row.kind === "employee")}
+          </div>
+        )}
+      </>
+    )
+  }
+
+  function renderSignatoryRestFlow(row: AgendaRow) {
+    const isAdding = addPersonRowKey === row.key
+    const isEmployeeRow = row.kind === "employee"
+    const defaultContact =
+      row.recipients.length === 0 &&
+      !dismissedDefaultRows.has(rowKeysDismissKey(row.rowKeys))
+        ? getDefaultSignatoryContact(row.rowKeys)
+        : null
+    const restRecipients = row.recipients.slice(1)
+    const firstSubstitutes = row.recipients[0]
+      ? (substitutesByOriginalKey.get(entryIdentityKey(row.recipients[0])) ??
+        [])
+      : []
+
+    return (
+      <>
+        {firstSubstitutes.map((s) => (
+          <div
+            key={entryIdentityKey(s)}
+            className="w-full sm:w-[calc(50%-0.375rem)]"
+          >
+            {renderSingleAssignee(
+              s,
+              false,
+              formatPersonFullLabel(row.recipients[0])
+            )}
+          </div>
+        ))}
+
+        {restRecipients.flatMap((r) => {
+          const substitutes =
+            substitutesByOriginalKey.get(entryIdentityKey(r)) ?? []
+          return [
             <div
               key={entryIdentityKey(r)}
-              className="flex flex-col items-stretch gap-2"
+              className="w-full sm:w-[calc(50%-0.375rem)]"
             >
               {renderSingleAssignee(r, isEmployeeRow)}
-              {substitute && renderSingleAssignee(substitute, false, r.name)}
-            </div>
-          )
+            </div>,
+            ...substitutes.map((s) => (
+              <div
+                key={entryIdentityKey(s)}
+                className="w-full sm:w-[calc(50%-0.375rem)]"
+              >
+                {renderSingleAssignee(s, false, formatPersonFullLabel(r))}
+              </div>
+            )),
+          ]
         })}
 
+        {substituteTarget &&
+          row.recipients.some(
+            (person) =>
+              entryIdentityKey(person) === entryIdentityKey(substituteTarget)
+          ) && (
+            <div className="w-full sm:w-[calc(50%-0.375rem)]">
+              {renderSubstituteFormFor(entryIdentityKey(substituteTarget))}
+            </div>
+          )}
+
         {isEmployeeRow ? null : isAdding ? (
-          <div className="w-full space-y-1.5 rounded-md border border-dashed bg-muted/30 p-2 sm:w-72">
+          <div className="w-full space-y-1.5 rounded-md border border-dashed bg-muted/30 p-2 sm:w-[calc(50%-0.375rem)]">
             <Button
               type="button"
               variant="outline"
@@ -4585,7 +4722,9 @@ export function SignatureRecipientsDialog({
               className="h-7 py-1 text-xs"
             />
             {addPersonError && (
-              <p className="text-xs text-red-600">{addPersonError}</p>
+              <p className="text-xs text-red-600 dark:text-red-400">
+                {addPersonError}
+              </p>
             )}
             <div className="flex justify-end gap-1">
               <Button
@@ -4623,7 +4762,7 @@ export function SignatureRecipientsDialog({
             </Button>
           </div>
         )}
-      </div>
+      </>
     )
   }
 
@@ -4648,11 +4787,11 @@ export function SignatureRecipientsDialog({
               : ""
 
     const rowBgClass = isExtraRow
-      ? "bg-indigo-50/50"
+      ? "bg-indigo-50/50 dark:bg-indigo-950/30"
       : row.kind === "sectionB"
-        ? "bg-cyan-50/40"
+        ? "bg-cyan-50/40 dark:bg-cyan-950/30"
         : row.kind === "sectionC"
-          ? "bg-violet-50/40"
+          ? "bg-violet-50/40 dark:bg-violet-950/30"
           : "bg-background"
 
     const sectionSigned =
@@ -4682,7 +4821,7 @@ export function SignatureRecipientsDialog({
                   variant="outline"
                   className={
                     sectionSigned
-                      ? "border-sky-300 bg-sky-100 text-[10px] text-sky-800"
+                      ? "border-sky-300 bg-sky-100 text-[10px] text-sky-800 dark:border-sky-700 dark:bg-sky-900/20 dark:text-sky-300"
                       : "border-border bg-muted text-[10px] text-muted-foreground"
                   }
                 >
@@ -4705,13 +4844,13 @@ export function SignatureRecipientsDialog({
             </div>
           </div>
 
-          <div className="w-full border-t border-violet-200" />
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-md border border-amber-200 bg-amber-50/50 p-3 dark:border-amber-900/60 dark:bg-amber-950/30 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-foreground">
-                Sekce C – kontakt KITT6 v předání agendy na jiné funkční místo
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-semibold text-foreground">
+                  Sekce C – kontakt KITT6 v předání agendy na jiné funkční místo
+                </p>
+              </div>
             </div>
             <div className="flex w-full flex-col items-stretch gap-2 sm:w-1/2">
               {renderKitt6Card()}
@@ -4727,59 +4866,74 @@ export function SignatureRecipientsDialog({
       )
     }
 
+    const restFlow =
+      row.kind === "employee" || isCardRole
+        ? null
+        : renderSignatoryRestFlow(row)
+
     return (
       <div
         key={row.key}
-        className={`flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start sm:justify-between ${rowBgClass} ${accentClass}`}
+        className={`flex flex-col gap-3 rounded-lg border p-3 ${rowBgClass} ${accentClass}`}
       >
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-semibold text-foreground">
-              {row.departmentLabel}
-            </p>
-            {isExtraRow && (
-              <Badge
-                variant="outline"
-                className="border-indigo-300 bg-indigo-100 text-[10px] text-indigo-800"
-              >
-                Mimo běžnou agendu
-              </Badge>
-            )}
-            {!isExtraRow && (
-              <Badge
-                variant="outline"
-                className={
-                  sectionSigned
-                    ? "border-sky-300 bg-sky-100 text-[10px] text-sky-800"
-                    : "border-border bg-muted text-[10px] text-muted-foreground"
-                }
-              >
-                {sectionSigned ? "Sekce podepsána" : "Sekce ještě nepodepsána"}
-              </Badge>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-semibold text-foreground">
+                {row.departmentLabel}
+              </p>
+              {isExtraRow && (
+                <Badge
+                  variant="outline"
+                  className="border-indigo-300 bg-indigo-100 text-[10px] text-indigo-800 dark:border-indigo-700 dark:bg-indigo-900/20 dark:text-indigo-300"
+                >
+                  Mimo běžnou agendu
+                </Badge>
+              )}
+              {!isExtraRow && (
+                <Badge
+                  variant="outline"
+                  className={
+                    sectionSigned
+                      ? "border-sky-300 bg-sky-100 text-[10px] text-sky-800 dark:border-sky-700 dark:bg-sky-900/20 dark:text-sky-300"
+                      : "border-border bg-muted text-[10px] text-muted-foreground"
+                  }
+                >
+                  {sectionSigned
+                    ? "Sekce podepsána"
+                    : "Sekce ještě nepodepsána"}
+                </Badge>
+              )}
+            </div>
+            {row.obligations.length > 0 && (
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
+                {row.obligations.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
             )}
           </div>
-          {row.obligations.length > 0 && (
-            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
-              {row.obligations.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          )}
+
+          <div className="flex w-full flex-col items-stretch gap-2 sm:w-1/2">
+            {row.kind === "employee" ? (
+              renderEmployeeCard()
+            ) : isCardRole ? (
+              <>
+                {renderCardRoleCard(row)}
+                {row.kind !== "manager" &&
+                  renderAddAnotherPersonBlock(getCardRoleFields(row))}
+              </>
+            ) : (
+              renderSignatoryFirstCard(row)
+            )}
+          </div>
         </div>
 
-        <div className="flex w-full flex-col items-stretch gap-2 sm:w-1/2">
-          {row.kind === "employee" ? (
-            renderEmployeeCard()
-          ) : isCardRole ? (
-            <>
-              {renderCardRoleCard(row)}
-              {row.kind !== "manager" &&
-                renderAddAnotherPersonBlock(getCardRoleFields(row))}
-            </>
-          ) : (
-            renderSignatoryRight(row)
-          )}
-        </div>
+        {restFlow && (
+          <div className="flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:flex-wrap sm:items-stretch sm:justify-end">
+            {restFlow}
+          </div>
+        )}
       </div>
     )
   }
@@ -4819,7 +4973,7 @@ export function SignatureRecipientsDialog({
         >
           <div className="px-5 py-4">
             <div className="space-y-4">
-              <div className="flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+              <div className="flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-300">
                 <Info className="mt-0.5 size-4 shrink-0" />
                 <span>
                   Každému uvedenému chodí připomínky k podpisu, dokud nepodepíše
@@ -4853,7 +5007,7 @@ export function SignatureRecipientsDialog({
               )}
 
               {error && (
-                <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">
+                <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400">
                   {error}
                 </p>
               )}
@@ -4862,8 +5016,8 @@ export function SignatureRecipientsDialog({
                 <p
                   className={`rounded-md border px-3 py-2 text-xs ${
                     infoTone === "warning"
-                      ? "border-amber-200 bg-amber-50 text-amber-800"
-                      : "border-green-200 bg-green-50 text-green-800"
+                      ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
+                      : "border-green-200 bg-green-50 text-green-800 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-300"
                   }`}
                 >
                   {info}
@@ -4871,7 +5025,7 @@ export function SignatureRecipientsDialog({
               )}
 
               {saveError && (
-                <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600">
+                <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400">
                   {saveError}
                 </p>
               )}
@@ -4886,8 +5040,8 @@ export function SignatureRecipientsDialog({
                   <div
                     className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs ${
                       hasExistingList
-                        ? "border-sky-200 bg-sky-50 text-sky-800"
-                        : "border-amber-200 bg-amber-50 text-amber-800"
+                        ? "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-300"
+                        : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
                     }`}
                   >
                     {hasExistingList ? (
@@ -4936,15 +5090,15 @@ export function SignatureRecipientsDialog({
                       návrh, neodesláno
                     </span>
                     <span className="flex items-center gap-1">
-                      <span className="size-2.5 rounded-full border border-emerald-300 bg-emerald-200" />
+                      <span className="size-2.5 rounded-full border border-emerald-300 bg-emerald-200 dark:border-emerald-700 dark:bg-emerald-900/40" />
                       potvrzeno, odesláno
                     </span>
                     <span className="flex items-center gap-1">
-                      <span className="size-2.5 rounded-full border border-purple-300 bg-purple-200" />
+                      <span className="size-2.5 rounded-full border border-purple-300 bg-purple-200 dark:border-purple-700 dark:bg-purple-900/40" />
                       zástup (potvrzený)
                     </span>
                     <span className="flex items-center gap-1">
-                      <span className="size-2.5 rounded-full border border-red-300 bg-red-200" />
+                      <span className="size-2.5 rounded-full border border-red-300 bg-red-200 dark:border-red-700 dark:bg-red-900/40" />
                       bude odebráno po uložení
                     </span>
                   </div>
@@ -4955,7 +5109,7 @@ export function SignatureRecipientsDialog({
                     </Label>
 
                     {unassignedAgendaItems.length > 0 && (
-                      <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                      <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400">
                         <div className="flex items-start gap-2">
                           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                           <span className="font-medium">
@@ -4975,25 +5129,27 @@ export function SignatureRecipientsDialog({
                     <div
                       className={`rounded-md border-2 p-3 ${
                         draftConflictOfInterest === null
-                          ? "border-amber-300 bg-amber-50"
-                          : "border-emerald-300 bg-emerald-50"
+                          ? "border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/30"
+                          : "border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/30"
                       }`}
                     >
                       <Label
                         className={`text-sm font-semibold ${
                           draftConflictOfInterest === null
-                            ? "text-amber-900"
-                            : "text-emerald-900"
+                            ? "text-amber-900 dark:text-amber-100"
+                            : "text-emerald-900 dark:text-emerald-100"
                         }`}
                       >
                         Obsahuje výstupní list střet zájmů?{" "}
-                        <span className="text-red-500">*</span>
+                        <span className="text-red-500 dark:text-red-400">
+                          *
+                        </span>
                       </Label>
                       <p
                         className={`mt-0.5 text-[11px] ${
                           draftConflictOfInterest === null
-                            ? "text-amber-800"
-                            : "text-emerald-800"
+                            ? "text-amber-800 dark:text-amber-300"
+                            : "text-emerald-800 dark:text-emerald-300"
                         }`}
                       >
                         {draftConflictOfInterest === null
@@ -5043,7 +5199,7 @@ export function SignatureRecipientsDialog({
                         </div>
                       </RadioGroup>
                       {coiDirty && (
-                        <p className="mt-1 text-[11px] text-emerald-800">
+                        <p className="mt-1 text-[11px] text-emerald-800 dark:text-emerald-300">
                           Změna se uloží a případně odešle až tlačítkem „Odeslat
                           a uložit“ dole.
                         </p>
@@ -5054,49 +5210,53 @@ export function SignatureRecipientsDialog({
                       {agendaRows.map((row) => (
                         <Fragment key={row.key}>
                           {row.key === "extra" && (
-                            <div className="flex items-center gap-2 pt-2">
-                              <div className="h-px flex-1 bg-border" />
-                              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                                Mimo běžnou agendu
-                              </span>
-                              <div className="h-px flex-1 bg-border" />
-                            </div>
+                            <>
+                              <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/50 p-3 dark:border-amber-900/60 dark:bg-amber-950/30">
+                                <p className="text-sm font-semibold text-foreground">
+                                  Kontakty spisová služba
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  Po dokončení a podpisu celého výstupního listu
+                                  obdrží tyto osoby finální PDF e-mailem –
+                                  potvrďte je stejně jako ostatní karty, nebo
+                                  jméno/e-mail upravte, zastupte, vyměňte,
+                                  případně odeberte.
+                                </p>
+                                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                                  {respSpisovkaName.map((_, index) => (
+                                    <div
+                                      key={index}
+                                      className="flex w-full flex-col items-stretch gap-2 sm:w-[calc(50%-0.375rem)]"
+                                    >
+                                      {renderSpisovkaCard(index)}
+                                    </div>
+                                  ))}
+                                </div>
+                                <div className="flex w-full justify-end">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 gap-1 bg-background text-xs"
+                                    onClick={addSpisovkaContact}
+                                  >
+                                    <UserPlus className="size-3" />
+                                    Přidat další osobu
+                                  </Button>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 pt-2">
+                                <div className="h-px flex-1 bg-border" />
+                                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                  Mimo běžnou agendu
+                                </span>
+                                <div className="h-px flex-1 bg-border" />
+                              </div>
+                            </>
                           )}
                           {renderAgendaRow(row)}
                         </Fragment>
                       ))}
-                    </div>
-
-                    <div className="space-y-3 rounded-lg border border-violet-200 bg-violet-50/40 p-3">
-                      <p className="text-sm font-semibold text-foreground">
-                        Kontakty spisová služba
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Po dokončení a podpisu celého výstupního listu obdrží
-                        tyto dvě osoby finální PDF e-mailem – potvrďte je stejně
-                        jako ostatní karty, nebo jméno/e-mail upravte, zastupte,
-                        vyměňte, případně odeberte.
-                      </p>
-                      <div className="flex flex-col gap-3 sm:flex-row">
-                        <div className="flex w-full flex-col items-stretch gap-2 sm:w-1/2">
-                          {renderSpisovkaCard(0)}
-                          {renderAddAnotherPersonBlock({
-                            name: respSpisovkaName[0],
-                            email: respSpisovkaEmail[0],
-                            position: respSpisovkaPosition[0],
-                            department: respSpisovkaDepartment[0],
-                          })}
-                        </div>
-                        <div className="flex w-full flex-col items-stretch gap-2 sm:w-1/2">
-                          {renderSpisovkaCard(1)}
-                          {renderAddAnotherPersonBlock({
-                            name: respSpisovkaName[1],
-                            email: respSpisovkaEmail[1],
-                            position: respSpisovkaPosition[1],
-                            department: respSpisovkaDepartment[1],
-                          })}
-                        </div>
-                      </div>
                     </div>
                   </div>
                 </>
@@ -5107,6 +5267,14 @@ export function SignatureRecipientsDialog({
                 onOpenChange={setAddPersonPickerOpen}
                 title="Vybrat další osobu k agendě"
                 onSelect={handleAddPersonSelected}
+                excludeActiveOffboardings={false}
+              />
+
+              <EosPersonPickerDialog
+                open={editPickerOpen}
+                onOpenChange={setEditPickerOpen}
+                title="Vybrat jinou osobu z EOS"
+                onSelect={handleEditPersonSelected}
                 excludeActiveOffboardings={false}
               />
 
@@ -5139,31 +5307,27 @@ export function SignatureRecipientsDialog({
                   onSelect={handleKitt6PersonSelected}
                   excludeActiveOffboardings={false}
                 />
-                <EosPersonPickerDialog
-                  open={spisovkaPickerOpen[0]}
-                  onOpenChange={(open) =>
-                    setSpisovkaPickerOpen((prev) => [open, prev[1]])
-                  }
-                  title="Vybrat kontakt spisová služba 1"
-                  onSelect={(employee) =>
-                    handleSpisovkaPersonSelected(0, employee)
-                  }
-                  excludeActiveOffboardings={false}
-                />
-                <EosPersonPickerDialog
-                  open={spisovkaPickerOpen[1]}
-                  onOpenChange={(open) =>
-                    setSpisovkaPickerOpen((prev) => [prev[0], open])
-                  }
-                  title="Vybrat kontakt spisová služba 2"
-                  onSelect={(employee) =>
-                    handleSpisovkaPersonSelected(1, employee)
-                  }
-                  excludeActiveOffboardings={false}
-                />
+                {respSpisovkaName.map((_, index) => (
+                  <EosPersonPickerDialog
+                    key={index}
+                    open={spisovkaPickerOpen[index] ?? false}
+                    onOpenChange={(open) =>
+                      setSpisovkaPickerOpen((prev) =>
+                        prev.map((v, i) => (i === index ? open : v))
+                      )
+                    }
+                    title={`Vybrat kontakt spisová služba ${index + 1}`}
+                    onSelect={(employee) =>
+                      handleSpisovkaPersonSelected(index, employee)
+                    }
+                    excludeActiveOffboardings={false}
+                  />
+                ))}
 
                 {respError && (
-                  <p className="text-xs text-red-600">{respError}</p>
+                  <p className="text-xs text-red-600 dark:text-red-400">
+                    {respError}
+                  </p>
                 )}
               </div>
 
@@ -5177,7 +5341,7 @@ export function SignatureRecipientsDialog({
                   variant="outline"
                   className={`h-7 gap-1 text-xs ${
                     selectionMode === "manual"
-                      ? "border-[#00847C] bg-[#E5F5F2] text-[#0B4A46]"
+                      ? "border-red-300 bg-red-50 text-red-700 dark:border-red-700 dark:bg-red-950/40 dark:text-red-300"
                       : "bg-background"
                   }`}
                   onClick={() => toggleSelectionMode("manual")}
@@ -5190,7 +5354,7 @@ export function SignatureRecipientsDialog({
                   variant="outline"
                   className={`h-7 gap-1 text-xs ${
                     selectionMode === "unconfirmed"
-                      ? "border-[#00847C] bg-[#E5F5F2] text-[#0B4A46]"
+                      ? "border-red-300 bg-red-50 text-red-700 dark:border-red-700 dark:bg-red-950/40 dark:text-red-300"
                       : "bg-background"
                   }`}
                   onClick={() => toggleSelectionMode("unconfirmed")}
@@ -5204,15 +5368,13 @@ export function SignatureRecipientsDialog({
                   size="sm"
                   variant="outline"
                   className={`h-7 gap-1 text-xs ${
-                    selectionMode === "all" || allRecipientsSelected
-                      ? "border-[#00847C] bg-[#E5F5F2] text-[#0B4A46]"
+                    selectionMode === "all"
+                      ? "border-red-300 bg-red-50 text-red-700 dark:border-red-700 dark:bg-red-950/40 dark:text-red-300"
                       : "bg-background"
                   }`}
                   onClick={() => toggleSelectionMode("all")}
                 >
-                  {selectionMode === "all" || allRecipientsSelected
-                    ? "Zrušit výběr"
-                    : "Vybrat vše"}
+                  {selectionMode === "all" ? "Zrušit výběr" : "Vybrat vše"}
                 </Button>
               </div>
             </div>
@@ -5379,9 +5541,15 @@ export function SignatureRecipientsDialog({
           <AlertDialogHeader>
             <AlertDialogTitle>Odebrat i zastoupení?</AlertDialogTitle>
             <AlertDialogDescription>
-              {substituteRemovalConfirm?.original.name} má nastaveného zástupce{" "}
-              {substituteRemovalConfirm?.substitute.name}. Chcete zastoupení
-              zachovat, nebo odebrat společně s touto osobou?
+              {substituteRemovalConfirm?.original.name} má nastaven
+              {(substituteRemovalConfirm?.substitutes.length ?? 0) > 1
+                ? "é zástupce"
+                : "ého zástupce"}{" "}
+              {substituteRemovalConfirm?.substitutes
+                .map((s) => s.name)
+                .join(", ")}
+              . Chcete zastoupení zachovat, nebo odebrat společně s touto
+              osobou?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

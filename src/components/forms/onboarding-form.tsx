@@ -107,6 +107,9 @@ export type FormValues = {
   supervisorUnitName?: string
   mentorName?: string
   mentorEmail?: string
+  mentorPosition?: string
+  mentorDepartment?: string
+  mentorUnitName?: string
 
   notes?: string
   status?: "NEW" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED"
@@ -460,6 +463,9 @@ const baseSchema = z.object({
 
   mentorName: z.string().optional(),
   mentorEmail: z.string().email("Neplatný e-mail").or(z.literal("")).optional(),
+  mentorPosition: z.string().optional(),
+  mentorDepartment: z.string().optional(),
+  mentorUnitName: z.string().optional(),
 
   notes: z.string().optional(),
   status: z.enum(["NEW", "IN_PROGRESS", "COMPLETED", "CANCELLED"]).optional(),
@@ -755,6 +761,9 @@ export function OnboardingFormUnified({
       supervisorUnitName: "",
       mentorName: "",
       mentorEmail: "",
+      mentorPosition: "",
+      mentorDepartment: "",
+      mentorUnitName: "",
       notes: "",
       status: "NEW",
       ...initial,
@@ -1458,6 +1467,9 @@ export function OnboardingFormUnified({
         personalNumber: nullIfEmpty(values.personalNumber),
         mentorName: nullIfEmpty(values.mentorName),
         mentorEmail: nullIfEmpty(values.mentorEmail),
+        mentorPosition: nullIfEmpty(values.mentorPosition),
+        mentorDepartment: nullIfEmpty(values.mentorDepartment),
+        mentorUnitName: nullIfEmpty(values.mentorUnitName),
         notes: nullIfEmpty(values.notes),
         supervisorManualOverride: shouldSaveSupervisorSnapshot,
         probationExtensions: effectiveProbationExtensions,
@@ -2155,7 +2167,7 @@ export function OnboardingFormUnified({
                   name="supervisorName"
                   control={form.control}
                   render={({ field }) => (
-                    <FormItem>
+                    <FormItem className="md:col-span-2">
                       <FormLabel>Jméno vedoucího</FormLabel>
                       <FormControl>
                         <Input
@@ -2164,18 +2176,6 @@ export function OnboardingFormUnified({
                           className={`${focusRing} leading-normal`}
                           onChange={(e) => {
                             setSupervisorManuallyChanged(true)
-                            form.setValue("supervisorPosition", "", {
-                              shouldDirty: true,
-                              shouldValidate: false,
-                            })
-                            form.setValue("supervisorDepartment", "", {
-                              shouldDirty: true,
-                              shouldValidate: false,
-                            })
-                            form.setValue("supervisorUnitName", "", {
-                              shouldDirty: true,
-                              shouldValidate: false,
-                            })
                             field.onChange(e)
                           }}
                         />
@@ -2200,20 +2200,62 @@ export function OnboardingFormUnified({
                           className={focusRing}
                           onChange={(e) => {
                             setSupervisorManuallyChanged(true)
-                            form.setValue("supervisorPosition", "", {
-                              shouldDirty: true,
-                              shouldValidate: false,
-                            })
-                            form.setValue("supervisorDepartment", "", {
-                              shouldDirty: true,
-                              shouldValidate: false,
-                            })
-                            form.setValue("supervisorUnitName", "", {
-                              shouldDirty: true,
-                              shouldValidate: false,
-                            })
                             field.onChange(e)
                           }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  name="supervisorPosition"
+                  control={form.control}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Funkce vedoucího</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Lze vyplnit i ručně"
+                          className={focusRing}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  name="supervisorUnitName"
+                  control={form.control}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Oddělení vedoucího</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Lze vyplnit i ručně"
+                          className={focusRing}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  name="supervisorDepartment"
+                  control={form.control}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Odbor vedoucího</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Lze vyplnit i ručně"
+                          className={focusRing}
                         />
                       </FormControl>
                       <FormMessage />
@@ -2258,6 +2300,33 @@ export function OnboardingFormUnified({
                           shouldTouch: true,
                           shouldValidate: true,
                         })
+                        form.setValue(
+                          "mentorPosition",
+                          employee.positionName ?? "",
+                          {
+                            shouldDirty: true,
+                            shouldTouch: true,
+                            shouldValidate: false,
+                          }
+                        )
+                        form.setValue(
+                          "mentorDepartment",
+                          employee.department ?? "",
+                          {
+                            shouldDirty: true,
+                            shouldTouch: true,
+                            shouldValidate: false,
+                          }
+                        )
+                        form.setValue(
+                          "mentorUnitName",
+                          employee.unitName ?? "",
+                          {
+                            shouldDirty: true,
+                            shouldTouch: true,
+                            shouldValidate: false,
+                          }
+                        )
                       }}
                     />
                   </FormControl>
@@ -2270,7 +2339,7 @@ export function OnboardingFormUnified({
                   name="mentorName"
                   control={form.control}
                   render={({ field }) => (
-                    <FormItem>
+                    <FormItem className="md:col-span-2">
                       <FormLabel>Jméno mentora</FormLabel>
                       <FormControl>
                         <Input
@@ -2301,6 +2370,60 @@ export function OnboardingFormUnified({
                         />
                       </FormControl>
                       <FormDescription>Nepovinné.</FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  name="mentorPosition"
+                  control={form.control}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Funkce mentora</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Lze vyplnit i ručně"
+                          className={`${focusRing} leading-normal`}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  name="mentorUnitName"
+                  control={form.control}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Oddělení mentora</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Lze vyplnit i ručně"
+                          className={`${focusRing} leading-normal`}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  name="mentorDepartment"
+                  control={form.control}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Odbor mentora</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Lze vyplnit i ručně"
+                          className={`${focusRing} leading-normal`}
+                        />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}

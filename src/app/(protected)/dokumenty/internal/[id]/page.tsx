@@ -77,8 +77,8 @@ export default async function InternalDocumentPage({ params }: PageProps) {
       : null
 
   return (
-    <main className="flex min-h-screen flex-col items-center bg-slate-50 py-10">
-      <div className="w-full max-w-3xl rounded-xl bg-white p-6 shadow-sm">
+    <main className="flex min-h-screen flex-col items-center bg-slate-50 py-10 dark:bg-slate-950">
+      <div className="w-full max-w-3xl rounded-xl bg-white p-6 shadow-sm dark:bg-background">
         <InternalDocumentShell
           document={doc}
           canEdit={canEditInternalDocument}

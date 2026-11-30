@@ -19,6 +19,7 @@ import type { ExitChecklistData } from "@/types/exit-checklist"
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard"
 import { formatDayCountCs, getDaysRemaining } from "@/lib/dates"
 import { getExitChecklistCompletionState } from "@/lib/exit-checklist-completion"
+import { cn } from "@/lib/utils"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { SavingButtonLabel } from "@/components/common/saving-button-label"
@@ -34,8 +35,8 @@ function DeadlineBanner({ daysToEnd }: { daysToEnd: number }) {
   const tone = daysToEnd <= 7 || daysToEnd < 0 ? "danger" : "warning"
   const className =
     tone === "danger"
-      ? "border-red-200 bg-red-50 text-red-700"
-      : "border-amber-200 bg-amber-50 text-amber-800"
+      ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400"
+      : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
 
   return (
     <div
@@ -162,17 +163,17 @@ export function ExitChecklistPageClient({
     !isComplete && typeof daysToEnd === "number" && daysToEnd <= 30
 
   return (
-    <div className="min-h-screen bg-neutral-50 px-4 py-6">
+    <div className="min-h-screen bg-neutral-50 px-4 py-6 dark:bg-neutral-950">
       <div className="mx-auto max-w-5xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {canAccessApp ? (
             <Link
               href={backHref}
               onClick={(e) => handleBackClick(e, backHref)}
-              className={buttonVariants({
-                size: "sm",
-                className: "gap-1 bg-[#029B83] text-white hover:bg-[#02735F]",
-              })}
+              className={cn(
+                buttonVariants({ size: "sm" }),
+                "gap-1 bg-[#029B83] text-white hover:bg-[#02735F]"
+              )}
             >
               <ArrowLeft className="size-4" />
               Zpět na odchod
@@ -184,7 +185,7 @@ export function ExitChecklistPageClient({
           {canAccessApp && (
             <div className="flex items-center gap-2">
               {dirty && (
-                <span className="text-xs font-medium text-amber-700">
+                <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
                   Máte neuložené změny
                 </span>
               )}
@@ -224,11 +225,11 @@ export function ExitChecklistPageClient({
         )}
 
         {saved && !dirty && (
-          <div className="flex items-start gap-3 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-            <CheckCircle className="mt-0.5 size-5 shrink-0 text-green-600" />
+          <div className="flex items-start gap-3 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-300">
+            <CheckCircle className="mt-0.5 size-5 shrink-0 text-green-600 dark:text-green-400" />
             <div>
               <p className="font-medium">Výstupní list byl úspěšně uložen.</p>
-              <p className="mt-0.5 text-green-700">
+              <p className="mt-0.5 text-green-700 dark:text-green-400">
                 Všechny změny byly zaznamenány.
               </p>
             </div>
@@ -245,7 +246,7 @@ export function ExitChecklistPageClient({
         {error && !loading && (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <XCircle className="size-10 text-red-400" />
-            <p className="text-sm text-red-600">{error}</p>
+            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
           </div>
         )}
 

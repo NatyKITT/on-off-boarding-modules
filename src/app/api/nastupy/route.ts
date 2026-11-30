@@ -20,6 +20,10 @@ import {
   toSupervisorFields,
 } from "@/lib/person-snapshot"
 import { canReadOnboarding, canWriteOnboarding } from "@/lib/rbac"
+import {
+  resolveMentorPosition,
+  resolveSupervisorPositionByPositionNum,
+} from "@/lib/supervisor-snapshot-sync"
 import { resolveSupervisorFromPositionNum } from "@/lib/systemizace-superior"
 
 export const dynamic = "force-dynamic"
@@ -90,6 +94,9 @@ const base = z.object({
     .preprocess(emptyToUndefined, z.string().email())
     .optional()
     .nullable(),
+  mentorPosition: z.union([z.string(), z.null()]).optional(),
+  mentorDepartment: z.union([z.string(), z.null()]).optional(),
+  mentorUnitName: z.union([z.string(), z.null()]).optional(),
 
   notes: z.union([z.string(), z.null()]).optional(),
 })
@@ -313,6 +320,9 @@ function serializeOnboardingRecord(
       record.mentorTitleAfter,
     ]),
     mentorEmail: record.mentorEmail ?? null,
+    mentorPosition: record.mentorPosition ?? null,
+    mentorDepartment: record.mentorDepartment ?? null,
+    mentorUnitName: record.mentorUnitName ?? null,
     linkedOffboarding,
     linkedChanges,
     documentsSummary,
@@ -414,12 +424,19 @@ async function buildPersonFields(
     : (resolvedSupervisor?.fields ?? {})
 
   const mentorSnapshot =
-    data.mentorName || data.mentorEmail
+    data.mentorName ||
+    data.mentorEmail ||
+    data.mentorPosition ||
+    data.mentorDepartment ||
+    data.mentorUnitName
       ? normalizePersonSnapshot(
           {
             source: "MANUAL" as const,
             name: data.mentorName ?? null,
             email: data.mentorEmail ?? null,
+            position: data.mentorPosition ?? null,
+            department: data.mentorDepartment ?? null,
+            unitName: data.mentorUnitName ?? null,
           },
           "MANUAL"
         )
@@ -484,6 +501,37 @@ export async function GET() {
       where: { deletedAt: null },
       orderBy: [{ plannedStart: "desc" }, { id: "desc" }],
     })
+
+    await Promise.all(
+      records.map(async (record) => {
+        if (!record.supervisorPosition && !record.supervisorDepartment) {
+          const resolved = await resolveSupervisorPositionByPositionNum(
+            record.positionNum
+          )
+          if (resolved) {
+            await prisma.employeeOnboarding.update({
+              where: { id: record.id },
+              data: resolved,
+            })
+            Object.assign(record, resolved)
+          }
+        }
+
+        if (!record.mentorPosition && !record.mentorDepartment) {
+          const resolvedMentor = await resolveMentorPosition(
+            record.mentorName,
+            record.mentorEmail
+          )
+          if (resolvedMentor) {
+            await prisma.employeeOnboarding.update({
+              where: { id: record.id },
+              data: resolvedMentor,
+            })
+            Object.assign(record, resolvedMentor)
+          }
+        }
+      })
+    )
 
     const personalNumbers = collectPersonalNumbers(records)
 

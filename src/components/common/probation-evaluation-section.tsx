@@ -458,9 +458,9 @@ function DetailTile({
 }) {
   const toneClass =
     tone === "warning"
-      ? "border-amber-200 bg-amber-50"
+      ? "border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30"
       : tone === "success"
-        ? "border-emerald-200 bg-emerald-50"
+        ? "border-emerald-200 bg-emerald-50 dark:border-emerald-900/60 dark:bg-emerald-950/30"
         : tone === "muted"
           ? "bg-muted/30"
           : "bg-background"
@@ -492,11 +492,11 @@ function ProcessStep({
   description: string
 }) {
   const className = done
-    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+    ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
     : warning
-      ? "border-red-200 bg-red-50 text-red-700"
+      ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400"
       : active
-        ? "border-amber-200 bg-amber-50 text-amber-800"
+        ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
         : "border-muted bg-muted/30 text-muted-foreground"
 
   return (
@@ -527,10 +527,10 @@ function AlertBox({
 }) {
   const className =
     tone === "danger"
-      ? "border-red-200 bg-red-50 text-red-700"
+      ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400"
       : tone === "warning"
-        ? "border-amber-200 bg-amber-50 text-amber-800"
-        : "border-blue-200 bg-blue-50 text-blue-800"
+        ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
+        : "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-300"
 
   return (
     <div
@@ -1301,11 +1301,11 @@ export function ProbationEvaluationSection({
 
   if (!PROBATION_EVALUATION_ENABLED) {
     return (
-      <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+      <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
         <div>
           <p className="font-medium">{PROBATION_EVALUATION_DISABLED_MESSAGE}</p>
-          <p className="mt-0.5 text-amber-700">
+          <p className="mt-0.5 text-amber-700 dark:text-amber-400">
             Nové pozvánky, připomínky ani úpravy formuláře se odsud už
             neodesílají.
           </p>
@@ -1317,7 +1317,7 @@ export function ProbationEvaluationSection({
   return (
     <section className="space-y-4">
       {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <p>{error}</p>
         </div>
@@ -1435,7 +1435,7 @@ export function ProbationEvaluationSection({
                       hasCompleteSupervisor ? (
                         <Mail className="size-3.5" />
                       ) : (
-                        <AlertTriangle className="size-3.5 text-amber-600" />
+                        <AlertTriangle className="size-3.5 text-amber-600 dark:text-amber-400" />
                       )
                     }
                     label="Vedoucí / hodnotitel"
@@ -1451,13 +1451,13 @@ export function ProbationEvaluationSection({
                         </div>
 
                         {!hasSupervisorEmail && (
-                          <div className="text-xs font-normal text-red-600">
+                          <div className="text-xs font-normal text-red-600 dark:text-red-400">
                             Chybí e-mail vedoucího
                           </div>
                         )}
 
                         {!hasSupervisorName && (
-                          <div className="text-xs font-normal text-red-600">
+                          <div className="text-xs font-normal text-red-600 dark:text-red-400">
                             Chybí jméno vedoucího
                           </div>
                         )}
@@ -1858,7 +1858,7 @@ export function ProbationEvaluationSection({
               </div>
 
               {revisionOpen && (
-                <div className="mt-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+                <div className="mt-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-100">
                   Formulář je otevřený k úpravě
                   {revision.openedByName || revision.openedByEmail
                     ? ` – ${revision.openedByName || revision.openedByEmail}`

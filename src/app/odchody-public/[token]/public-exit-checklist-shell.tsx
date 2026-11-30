@@ -91,7 +91,7 @@ export function PublicExitChecklistShell({ token, currentUserEmail }: Props) {
   }, [showLoginSuccess])
 
   return (
-    <div className="min-h-screen bg-neutral-50 px-4 py-6">
+    <div className="min-h-screen bg-neutral-50 px-4 py-6 dark:bg-neutral-950">
       <div className="mx-auto max-w-5xl space-y-4">
         {showLoginSuccess && !loading && !error && (
           <div className="flex items-start gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">

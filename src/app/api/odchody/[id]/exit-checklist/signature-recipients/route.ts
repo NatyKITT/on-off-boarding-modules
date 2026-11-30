@@ -669,7 +669,6 @@ export async function POST(
         removed,
         members,
       } of originalNoticeGroups.values()) {
-        const representative = members[0]
         const pendingItemsSet = new Set<string>()
         let roleNote: string | null = null
         for (const member of members) {
@@ -691,9 +690,11 @@ export async function POST(
             employeeDepartment: offboarding.department,
             employmentEndDate,
             signUrl,
-            substituteName: representative.name,
-            substitutePosition: representative.position,
-            substituteDepartment: representative.department,
+            substitutes: members.map((member) => ({
+              name: member.name,
+              position: member.position,
+              department: member.department,
+            })),
             roleNote,
             pendingItems: Array.from(pendingItemsSet),
             removed,

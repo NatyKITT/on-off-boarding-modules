@@ -644,13 +644,17 @@ export const payrollInfoSchema = z
     ),
     birthSurname: optionalTrimmedString,
 
+    noTitleBefore: z.boolean().default(false),
     titleBefore: optionalTrimmedString,
+    noTitleAfter: z.boolean().default(false),
     titleAfter: optionalTrimmedString,
+    noAcademicDegrees: z.boolean().default(false),
     academicDegrees: optionalTrimmedString,
 
     maritalStatus: maritalStatusEnum,
 
     birthDate: dateString,
+    isForeigner: z.boolean().default(false),
     birthNumber: optionalTrimmedString,
     birthPlace: requiredTrimmedString("Místo narození je povinné."),
     birthDistrict: requiredTrimmedString("Okres narození je povinný."),
@@ -690,6 +694,41 @@ export const payrollInfoSchema = z
         code: z.ZodIssueCode.custom,
         path: ["birthSurname"],
         message: "Uveďte rodné příjmení.",
+      })
+    }
+
+    if (!val.isForeigner && !val.birthNumber) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["birthNumber"],
+        message: "Rodné číslo je povinné, nebo zaškrtněte „Jsem cizinec“.",
+      })
+    }
+
+    if (!val.noTitleBefore && !val.titleBefore) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["titleBefore"],
+        message:
+          "Titul před jménem je povinný, nebo zaškrtněte „Nemám titul před jménem“.",
+      })
+    }
+
+    if (!val.noTitleAfter && !val.titleAfter) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["titleAfter"],
+        message:
+          "Titul za jménem je povinný, nebo zaškrtněte „Nemám titul za jménem“.",
+      })
+    }
+
+    if (!val.noAcademicDegrees && !val.academicDegrees) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["academicDegrees"],
+        message:
+          "Akademické hodnosti jsou povinné, nebo zaškrtněte „Nemám akademické hodnosti“.",
       })
     }
 

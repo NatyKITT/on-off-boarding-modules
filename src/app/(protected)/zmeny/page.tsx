@@ -18,6 +18,7 @@ import {
   Mail,
   Trash2,
   User,
+  UserCheck,
   XCircle,
 } from "lucide-react"
 
@@ -71,6 +72,7 @@ import {
   MultiSelectFilter,
   type MultiSelectOption,
 } from "@/components/common/multi-select-filter"
+import { PersonSnapshotCard } from "@/components/common/person-snapshot-card"
 import { SearchInput } from "@/components/common/search-input"
 import { CombinedReportLauncher } from "@/components/emails/combined-report-launcher"
 import { EmployeeChangeForm } from "@/components/forms/employee-change-form"
@@ -96,6 +98,9 @@ type ChangeRow = {
 
   supervisorName?: string | null
   supervisorEmail?: string | null
+  supervisorPosition?: string | null
+  supervisorDepartment?: string | null
+  supervisorUnitName?: string | null
 
   oldTitleBefore?: string | null
   newTitleBefore?: string | null
@@ -1143,28 +1148,16 @@ export default function EmployeeChangesPage() {
         </TableCell>
 
         <TableCell className="w-[200px] min-w-[200px] align-top">
-          {row.supervisorName || row.supervisorEmail ? (
-            <div className="space-y-0.5 text-sm">
-              {row.supervisorName && (
-                <div
-                  className="truncate font-medium"
-                  title={row.supervisorName}
-                >
-                  {row.supervisorName}
-                </div>
-              )}
-              {row.supervisorEmail && (
-                <div
-                  className="truncate text-xs text-muted-foreground"
-                  title={row.supervisorEmail}
-                >
-                  {row.supervisorEmail}
-                </div>
-              )}
-            </div>
-          ) : (
-            <span className="text-xs text-muted-foreground">–</span>
-          )}
+          <PersonSnapshotCard
+            icon={UserCheck}
+            iconClassName="text-blue-600"
+            size="sm"
+            name={row.supervisorName}
+            email={row.supervisorEmail}
+            position={row.supervisorPosition}
+            department={row.supervisorDepartment}
+            unitName={row.supervisorUnitName}
+          />
         </TableCell>
 
         <TableCell className="w-[135px] min-w-[135px] align-top">

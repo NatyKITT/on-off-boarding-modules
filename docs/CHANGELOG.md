@@ -2,6 +2,32 @@
 
 Historie významných změn v aplikaci On-Off-Boarding Modul. Nejnovější verze nahoře.
 
+## 0.18.6 – 2026-11-30
+
+### Opravy
+
+- **Číslo u tlačítka „Odeslat a uložit" už nepočítá originál dvakrát, pokud se originál a jeho výchozí zástupce potvrzují poprvé najednou** – appka při tomto souběhu posílá originálovi jen jeden e-mail (jeho vlastní pozvánku, do které se jen navíc vepíše info o zástupci), samostatné oznámení se posílá jen originálům, kteří už byli pozváni dřív a zástupce se jim doplňuje později; číslo u tlačítka to teď počítá přesně stejně, kolik e-mailů se skutečně odešle.
+- **Dokončovací e-mail s finálním PDF nově chodí i odpovědné osobě za sekci C, pokud se liší od vedoucího odboru** – dřív appka u tohoto e-mailu počítala jen s vedoucím (a jeho zástupem), takže pokud byla sekce C předána jiné konkrétní osobě, tato osoba finální PDF nedostala.
+- **Pozvánka originálovi, který má zároveň dva (nebo víc) nově přidávané zástupce, už v e-mailu nezmíní jen jednoho z nich** – appka si interně pamatovala jen posledního zástupce u stejné osoby, takže e-mail originálovi občas vypsal jen jednoho, i když appka poslala pozvánky oběma; nově appka vypíše všechny zástupce jako „Zástupce 1", „Zástupce 2" atd.
+- **E-maily komunikující zastoupení už nepoužívají matoucí tvar „nastaven(a)" u jména druhého zástupce** – přeformulováno bez nutnosti rozlišovat rod („Zastoupení za X je nastaveno i pro: Y").
+- **Dokončovací e-mail s finálním PDF nově správně čte i proměnnou prostředí HR_NOTIFICATION_EMAILS** (dřív četl jen HR_EMAILS, nekonzistentně s ostatními připomínkami v appce, které obě proměnné už sčítaly) a pro mzdovou účtárnu nově primárně použije PAYROLL_NOTIFICATION_EMAILS, pokud je vyplněná (jinak appka jako dřív spočítá potvrzené osoby u řádku sociálního fondu). Sečtení dvou proměnných prostředí nikomu nezdvojí e-mail – adresy se vždy sloučí do jedné množiny bez duplicit.
+- **Karty kontaktů (KITT6, spisovka) v okně „Seznam a správa osob k podpisu" už nejsou téměř nerozeznatelné od barevného pozadí své sekce** – měly jen slabě průhledné pozadí, které se na jantarovém pozadí sekce ztrácelo; nově mají vlastní plné pozadí karty.
+- **Checkbox, tlačítka „Odebrat", „Zrušit zástup"/„Zrušit zastupování" a výběrová tlačítka v okně „Seznam a správa osob k podpisu" už nejsou v dark módu nečitelně bílé** – několik míst mělo barvu napevno zapsanou bez ohledu na motiv (checkbox, tlačítka zrušení zástupu, aktivní stav výběrových tlačítek); opraveno na barvy podle aktuálního motivu, „Zrušit zástup"/„Zrušit zastupování" a „Zrušit výběr" jsou navíc nově červenavé, aby bylo na první pohled vidět, že jde o zrušení.
+- **Tlačítko „Vybrat vše" se už netváří aktivní („Zrušit výběr") současně s jiným výběrovým tlačítkem** – dřív se aktivní stav počítal i podle toho, že je náhodou vybráno úplně vše, i když byl aktivní jiný režim výběru; teď je aktivní vždy jen jedno tlačítko podle skutečně zvoleného režimu.
+- **Formulář „Zastoupit" se už neotevírá vmáčknutý do karty té osoby, ale jako vlastní blok ve stejné ploše, kam se řadí ostatní karty dané sekce.**
+- **Odebrání dosud nepotvrzené karty (osoby i jejího zástupce) je nově okamžité, bez mezikroku „Bude odebráno"** – u nepotvrzených osob appka ještě nic neodeslala, takže odebrání nemá smysl zdržovat; sekce navíc po odebrání zůstane prázdná a nenabídne znovu automaticky stejnou přednastavenou osobu, dokud tam HR sama někoho nepřidá.
+- **Pozadí za celým výstupním listem a vyhodnocením zkušební doby (včetně veřejných verzí), tlačítko „Zpět", karta „A. Vyrovnání závazků…" a několik dalších boxů uvnitř výstupního listu a v okně správy osob už v dark módu nezůstávají svítivě bílé** – doplněny chybějící tmavé varianty barev; u tlačítka „Zpět" šlo navíc o skutečnou chybu ve skládání barev (vlastní barva se neprosadila proti výchozí, takže se v dark módu ukázala bílá).
+- **Kalendářová příloha (.ics) v e-mailu „Přehled personálních změn" (nástupy/odchody i zaměstnanecké změny) už nenabízí v e-mailovém klientovi (např. Gmail) jen jeden první nástup/odchod jako hlavní navrhovanou událost** – appka nově pro každé datum v reportu vytvoří jednu souhrnnou událost se součty za ten den (např. „Personální změny – 2 nástupy, 1 odchod"); jednotlivé odkazy „Přidat do kalendáře" u každého jména v tabulce e-mailu zůstávají beze změny.
+
+### Vzhled
+
+- **Kontakt KITT6 (sekce C) a Kontakty spisové služby mají v okně „Seznam a správa osob k podpisu" vlastní barvu odlišnou od sekce B a sekce C**, aby bylo na první pohled vidět, že nejde o podepisující, ale jen o kontakt pro informaci (finální PDF po dokončení).
+- Karty v okně „Seznam a správa osob k podpisu" se nově řadí vždy stejně široké (polovina šířky okna), první karta vpravo, další karty (zástupy, nově přidané osoby) se řadí odprava doleva a mají vždy stejnou výšku jako karta vedle sebe.
+
+### Nové
+
+- **Dotazník pro účely mzdové agendy** – doplněna pole Titul před jménem, Titul za jménem a Akademické hodnosti (dřív ve formuláři vůbec nebyla k vyplnění, přestože existovala v datech), nově povinná s možností zaškrtnout „Nemám titul před/za jménem" / „Nemám akademické hodnosti", pokud se skutečně nevztahují. Rodné číslo zůstává povinné, s možností zaškrtnout „Jsem cizinec, nemám přidělené české rodné číslo" pro ty, kdo žádné nemají.
+
 ## 0.18.5 – 2026-11-30
 
 ### Opravy

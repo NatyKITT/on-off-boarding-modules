@@ -20,6 +20,7 @@ import {
   syncLinkedProbationAfterOffboardingDecision,
 } from "@/lib/probation-evaluation-request"
 import { canReadOffboarding, canWriteOffboarding } from "@/lib/rbac"
+import { resolveSupervisorPositionByPositionNum } from "@/lib/supervisor-snapshot-sync"
 import { resolveSupervisorFromPositionNum } from "@/lib/systemizace-superior"
 
 export const dynamic = "force-dynamic"
@@ -333,6 +334,24 @@ export async function GET() {
       where: { deletedAt: null },
       orderBy: [{ plannedEnd: "desc" }, { id: "desc" }],
     })
+
+    await Promise.all(
+      offboardings.map(async (offboarding) => {
+        if (offboarding.supervisorPosition || offboarding.supervisorDepartment)
+          return
+
+        const resolved = await resolveSupervisorPositionByPositionNum(
+          offboarding.positionNum
+        )
+        if (!resolved) return
+
+        await prisma.employeeOffboarding.update({
+          where: { id: offboarding.id },
+          data: resolved,
+        })
+        Object.assign(offboarding, resolved)
+      })
+    )
 
     const personalNumbers = collectPersonalNumbers(offboardings)
 

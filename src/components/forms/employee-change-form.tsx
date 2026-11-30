@@ -192,6 +192,9 @@ function getDefaultValues(
 
     supervisorName: toInitialString(initial, "supervisorName"),
     supervisorEmail: toInitialString(initial, "supervisorEmail"),
+    supervisorPosition: toInitialString(initial, "supervisorPosition"),
+    supervisorDepartment: toInitialString(initial, "supervisorDepartment"),
+    supervisorUnitName: toInitialString(initial, "supervisorUnitName"),
 
     oldTitleBefore: toInitialString(initial, "oldTitleBefore"),
     newTitleBefore: toInitialString(initial, "newTitleBefore"),
@@ -233,6 +236,9 @@ const schema = z
 
     supervisorName: z.string().optional(),
     supervisorEmail: z.string().optional(),
+    supervisorPosition: z.string().optional(),
+    supervisorDepartment: z.string().optional(),
+    supervisorUnitName: z.string().optional(),
 
     oldTitleBefore: z.string().optional(),
     newTitleBefore: z.string().optional(),
@@ -790,6 +796,9 @@ export function EmployeeChangeForm({
 
         supervisorName: emptyToNull(values.supervisorName),
         supervisorEmail: emptyToNull(values.supervisorEmail),
+        supervisorPosition: emptyToNull(values.supervisorPosition),
+        supervisorDepartment: emptyToNull(values.supervisorDepartment),
+        supervisorUnitName: emptyToNull(values.supervisorUnitName),
 
         oldTitleBefore: emptyToNull(
           values.oldTitleBefore || values.titleBefore
@@ -1269,6 +1278,21 @@ export function EmployeeChangeForm({
                           shouldDirty: true,
                           shouldTouch: true,
                         })
+                        form.setValue(
+                          "supervisorPosition",
+                          employee.positionName ?? "",
+                          { shouldDirty: true, shouldTouch: true }
+                        )
+                        form.setValue(
+                          "supervisorDepartment",
+                          employee.department ?? "",
+                          { shouldDirty: true, shouldTouch: true }
+                        )
+                        form.setValue(
+                          "supervisorUnitName",
+                          employee.unitName ?? "",
+                          { shouldDirty: true, shouldTouch: true }
+                        )
                       }}
                     />
                   </FormControl>
@@ -1282,7 +1306,7 @@ export function EmployeeChangeForm({
                   name="supervisorName"
                   control={form.control}
                   render={({ field }) => (
-                    <FormItem>
+                    <FormItem className="md:col-span-2">
                       <FormLabel>Jméno vedoucího</FormLabel>
                       <FormControl>
                         <Input
@@ -1317,6 +1341,60 @@ export function EmployeeChangeForm({
                             setSupervisorManuallyChanged(true)
                             field.onChange(e)
                           }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  name="supervisorPosition"
+                  control={form.control}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Funkce vedoucího</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Lze vyplnit i ručně"
+                          className={focusRing}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  name="supervisorUnitName"
+                  control={form.control}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Oddělení vedoucího</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Lze vyplnit i ručně"
+                          className={focusRing}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  name="supervisorDepartment"
+                  control={form.control}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Odbor vedoucího</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Lze vyplnit i ručně"
+                          className={focusRing}
                         />
                       </FormControl>
                       <FormMessage />

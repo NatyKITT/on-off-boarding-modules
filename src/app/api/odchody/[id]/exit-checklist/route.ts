@@ -17,6 +17,7 @@ import { EXIT_CHECKLIST_ROWS } from "@/config/exit-checklist-rows"
 import { prisma } from "@/lib/db"
 import {
   getHrRecipientsFromEnv,
+  getPayrollRecipientsFromEnv,
   sendExitChecklistCompletedEmail,
   sendExitChecklistCompletedToEmployeeEmail,
   sendExitChecklistLockedIncompleteHrEmail,
@@ -60,6 +61,7 @@ import { cancelExitChecklistSignatureJobsForOffboarding } from "@/lib/mail-queue
 import {
   resolveBehalfOriginalInfo,
   resolveManagerNotificationEmails,
+  resolveRowKeySignatoryEmails,
   resolveSignatureRecipientStatus,
 } from "@/lib/offboarding-cron-jobs"
 import {
@@ -70,6 +72,7 @@ import {
   isReadonlyRole,
 } from "@/lib/rbac"
 import { getSession } from "@/lib/session"
+import { resolveSupervisorPositionByPositionNum } from "@/lib/supervisor-snapshot-sync"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -328,6 +331,20 @@ export async function GET(
     }
 
     const { off, checklist } = result
+
+    if (!off.supervisorPosition && !off.supervisorDepartment) {
+      const resolved = await resolveSupervisorPositionByPositionNum(
+        off.positionNum
+      )
+      if (resolved) {
+        await prisma.employeeOffboarding.update({
+          where: { id: off.id },
+          data: resolved,
+        })
+        Object.assign(off, resolved)
+      }
+    }
+
     const data = mapToExitChecklistData(off, checklist)
 
     return NextResponse.json({
@@ -1330,10 +1347,17 @@ export async function PUT(
     )
 
     if (completion.isComplete && !alreadyNotified) {
+      const payrollRecipients = getPayrollRecipientsFromEnv()
       const recipients = Array.from(
         new Set([
           ...getHrRecipientsFromEnv(),
           ...resolveManagerNotificationEmails(data),
+          ...(data.sectionCResponsible?.email
+            ? [data.sectionCResponsible.email.trim()]
+            : []),
+          ...(payrollRecipients.length > 0
+            ? payrollRecipients
+            : resolveRowKeySignatoryEmails(data, "socialFundLoan")),
           ...(data.spisovkaContacts ?? [])
             .map((contact) => contact.email)
             .filter(Boolean),

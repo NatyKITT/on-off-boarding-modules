@@ -1219,7 +1219,7 @@ export function OffboardingFormUnified({
                 name="supervisorName"
                 control={form.control}
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem className="md:col-span-2">
                     <FormLabel>Jméno vedoucího</FormLabel>
                     <FormControl>
                       <Input
@@ -1228,18 +1228,6 @@ export function OffboardingFormUnified({
                         className={focusRing}
                         onChange={(e) => {
                           setSupervisorManuallyChanged(true)
-                          form.setValue("supervisorPosition", "", {
-                            shouldDirty: true,
-                            shouldValidate: false,
-                          })
-                          form.setValue("supervisorDepartment", "", {
-                            shouldDirty: true,
-                            shouldValidate: false,
-                          })
-                          form.setValue("supervisorUnitName", "", {
-                            shouldDirty: true,
-                            shouldValidate: false,
-                          })
                           field.onChange(e)
                         }}
                       />
@@ -1264,20 +1252,62 @@ export function OffboardingFormUnified({
                         className={focusRing}
                         onChange={(e) => {
                           setSupervisorManuallyChanged(true)
-                          form.setValue("supervisorPosition", "", {
-                            shouldDirty: true,
-                            shouldValidate: false,
-                          })
-                          form.setValue("supervisorDepartment", "", {
-                            shouldDirty: true,
-                            shouldValidate: false,
-                          })
-                          form.setValue("supervisorUnitName", "", {
-                            shouldDirty: true,
-                            shouldValidate: false,
-                          })
                           field.onChange(e)
                         }}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                name="supervisorPosition"
+                control={form.control}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Funkce vedoucího</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        placeholder="Lze vyplnit i ručně"
+                        className={focusRing}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                name="supervisorUnitName"
+                control={form.control}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Oddělení vedoucího</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        placeholder="Lze vyplnit i ručně"
+                        className={focusRing}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                name="supervisorDepartment"
+                control={form.control}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Odbor vedoucího</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        placeholder="Lze vyplnit i ručně"
+                        className={focusRing}
                       />
                     </FormControl>
                     <FormMessage />

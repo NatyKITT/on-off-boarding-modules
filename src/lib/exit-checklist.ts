@@ -973,13 +973,6 @@ export function sanitizeSignatureRecipientsForResponse(
     .filter((item) => item.name && item.email)
 }
 
-const EXIT_CHECKLIST_TEST_CONTACT_EMAIL = "natalie.peresoljak@kitt6.cz"
-const isProductionEnv = process.env.NODE_ENV === "production"
-
-function defaultContactEmail(prodEmail: string): string {
-  return isProductionEnv ? prodEmail : EXIT_CHECKLIST_TEST_CONTACT_EMAIL
-}
-
 const DEFAULT_SECTION_B_RESPONSIBLE: ExitChecklistResponsiblePerson = {
   name: "Ing. Martina Krýzová",
   position: "vedoucí Oddělení vnitřní správy",
@@ -991,21 +984,21 @@ const DEFAULT_KITT6_OPTION_CONTACT: ExitChecklistResponsiblePerson = {
   name: "Vladimír Šuvarina",
   position: "ředitel KITT6",
   department: "KITT6",
-  email: defaultContactEmail("vsuvarina@praha6.cz"),
+  email: "vsuvarina@praha6.cz",
 }
 
 const DEFAULT_SPISOVKA_CONTACT_1: ExitChecklistResponsiblePerson = {
   name: "Bc. Martin Rokos",
   position: "vedoucí Oddělení spisové služby",
   department: "Kancelář tajemníka",
-  email: defaultContactEmail("mrokos@praha6.cz"),
+  email: "mrokos@praha6.cz",
 }
 
 const DEFAULT_SPISOVKA_CONTACT_2: ExitChecklistResponsiblePerson = {
   name: "Eva Málková",
   position: "archivářka, Oddělení spisové služby",
   department: "Kancelář tajemníka",
-  email: defaultContactEmail("emalkova@praha6.cz"),
+  email: "emalkova@praha6.cz",
 }
 
 export function sanitizeResponsiblePersonForResponse(
@@ -1086,9 +1079,25 @@ export function sanitizeSpisovkaContactsForResponse(
 ): ExitChecklistResponsiblePerson[] {
   const raw = Array.isArray(value) ? value : []
 
+  const extra: ExitChecklistResponsiblePerson[] = raw
+    .slice(2)
+    .map((entry): ExitChecklistResponsiblePerson | null => {
+      const record = getRecord(entry)
+      const email = sanitizeText(record.email)
+      if (!email) return null
+      return {
+        name: sanitizeText(record.name) || email,
+        position: sanitizeText(record.position) || undefined,
+        department: sanitizeText(record.department) || undefined,
+        email: normalizeEmail(email),
+      }
+    })
+    .filter((entry): entry is ExitChecklistResponsiblePerson => entry !== null)
+
   return [
     sanitizeResponsiblePersonForResponse(raw[0], DEFAULT_SPISOVKA_CONTACT_1),
     sanitizeResponsiblePersonForResponse(raw[1], DEFAULT_SPISOVKA_CONTACT_2),
+    ...extra,
   ]
 }
 

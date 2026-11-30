@@ -59,8 +59,8 @@ export default async function PublicDocumentPage({ params }: PageProps) {
   )
 
   return (
-    <main className="flex min-h-screen flex-col items-center bg-slate-50 py-10">
-      <div className="w-full max-w-3xl rounded-xl bg-white p-6 shadow-sm">
+    <main className="flex min-h-screen flex-col items-center bg-slate-50 py-10 dark:bg-slate-950">
+      <div className="w-full max-w-3xl rounded-xl bg-white p-6 shadow-sm dark:bg-background">
         <PublicDocumentShell
           documentId={doc.id}
           hash={hash}

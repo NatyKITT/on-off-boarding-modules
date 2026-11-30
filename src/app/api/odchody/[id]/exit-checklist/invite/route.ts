@@ -132,17 +132,21 @@ export async function POST(
   const behalfOfRowKeys = cleanStringArray(
     (body as Record<string, unknown>).behalfOfRowKeys
   )
-  const substituteName = cleanText(
-    (body as Record<string, unknown>).substituteName
+  const substitutesRaw = (body as Record<string, unknown>).substitutes
+  const substituteInfoList = (
+    Array.isArray(substitutesRaw) ? substitutesRaw : []
   )
-  const substituteEmail =
-    cleanText(
-      (body as Record<string, unknown>).substituteEmail
-    ).toLowerCase() || null
-  const substitutePosition =
-    cleanText((body as Record<string, unknown>).substitutePosition) || null
-  const substituteDepartment =
-    cleanText((body as Record<string, unknown>).substituteDepartment) || null
+    .filter(
+      (entry): entry is Record<string, unknown> =>
+        Boolean(entry) && typeof entry === "object"
+    )
+    .map((entry) => ({
+      name: cleanText(entry.name),
+      email: cleanText(entry.email).toLowerCase() || null,
+      position: cleanText(entry.position) || null,
+      department: cleanText(entry.department) || null,
+    }))
+    .filter((entry) => entry.name)
 
   const alsoActingOnBehalfOfRaw = (body as Record<string, unknown>)
     .alsoActingOnBehalfOf
@@ -496,6 +500,24 @@ export async function POST(
     isSectionC: group.isSectionC,
   }))
 
+  const inviteeOwnSubstituteForKey = existingRecipientsRaw.find(
+    (r) =>
+      cleanText(r.email).toLowerCase() === inviteeEmail &&
+      cleanText(r.behalfLabel) &&
+      !r.revokedAt
+  )?.substituteForKey
+  const coSubstituteNames = inviteeOwnSubstituteForKey
+    ? existingRecipientsRaw
+        .filter(
+          (r) =>
+            cleanText(r.substituteForKey) ===
+              cleanText(inviteeOwnSubstituteForKey) &&
+            cleanText(r.email).toLowerCase() !== inviteeEmail &&
+            !r.revokedAt
+        )
+        .map((r) => cleanText(r.name) || cleanText(r.email))
+    : []
+
   try {
     if (isEmployeeInvite) {
       await sendEmployeeExitChecklistInviteEmail({
@@ -527,14 +549,8 @@ export async function POST(
         headerSubtitle: isManager
           ? EXIT_CHECKLIST_MANAGER_HEADER_SUBTITLE
           : null,
-        substituteInfo: substituteName
-          ? {
-              name: substituteName,
-              email: substituteEmail,
-              position: substitutePosition,
-              department: substituteDepartment,
-            }
-          : null,
+        substituteInfo:
+          substituteInfoList.length > 0 ? substituteInfoList : null,
         alsoActingOnBehalfOf:
           behalfEntries.length > 0
             ? behalfEntries.map((entry) => ({
@@ -581,6 +597,8 @@ export async function POST(
           rowKeys: primaryBehalf.rowKeys,
           ...commonPendingArgs,
         }),
+        coSubstituteNames:
+          coSubstituteNames.length > 0 ? coSubstituteNames : undefined,
         additionalBehalfEntries:
           restBehalf.length > 0
             ? restBehalf.map((entry) => ({

@@ -32,6 +32,7 @@ import {
   syncLinkedProbationAfterOffboardingDecision,
 } from "@/lib/probation-evaluation-request"
 import { canReadOffboarding, canWriteOffboarding } from "@/lib/rbac"
+import { resolveSupervisorPositionByPositionNum } from "@/lib/supervisor-snapshot-sync"
 
 export const dynamic = "force-dynamic"
 export const fetchCache = "force-no-store"
@@ -235,6 +236,19 @@ export async function GET(_: NextRequest, { params }: RouteParams) {
         { status: "error", message: "Záznam nenalezen." },
         { status: 404 }
       )
+    }
+
+    if (!record.supervisorPosition && !record.supervisorDepartment) {
+      const resolved = await resolveSupervisorPositionByPositionNum(
+        record.positionNum
+      )
+      if (resolved) {
+        await prisma.employeeOffboarding.update({
+          where: { id: record.id },
+          data: resolved,
+        })
+        Object.assign(record, resolved)
+      }
     }
 
     return NextResponse.json({

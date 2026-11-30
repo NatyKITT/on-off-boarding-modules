@@ -96,6 +96,7 @@ import {
   MultiSelectFilter,
   type MultiSelectOption,
 } from "@/components/common/multi-select-filter"
+import { PersonSnapshotCard } from "@/components/common/person-snapshot-card"
 import { RangeFacetFilter } from "@/components/common/range-facet-filter"
 import { SearchInput } from "@/components/common/search-input"
 import { CombinedReportLauncher } from "@/components/emails/combined-report-launcher"
@@ -350,7 +351,7 @@ function EmployeeChangeInfoButton({
           size="sm"
           variant="outline"
           title="Zobrazit související zaměstnanecké změny"
-          className="inline-flex items-center justify-center gap-1 whitespace-nowrap border-amber-200 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-900/20"
+          className="inline-flex items-center justify-center gap-1 whitespace-nowrap border-amber-200 text-amber-700 hover:bg-amber-50 hover:text-amber-800 dark:border-amber-800 dark:text-amber-400 dark:hover:bg-amber-900/20 dark:hover:text-amber-300"
         >
           <Info className="size-4" />
           <span className="hidden sm:inline">Propojené změny</span>
@@ -522,7 +523,9 @@ const SuccessModal: React.FC<SuccessModalProps> = ({
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="sm:max-w-md">
       <div className="flex items-center gap-4">
-        {icon || <CheckCircle className="size-12 text-green-500" />}
+        {icon || (
+          <CheckCircle className="size-12 text-green-500 dark:text-green-400" />
+        )}
         <div className="space-y-2">
           <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
           <p className="text-sm text-muted-foreground">{message}</p>
@@ -551,7 +554,7 @@ const ErrorModal: React.FC<ErrorModalProps> = ({
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="sm:max-w-md">
       <div className="flex items-center gap-4">
-        <XCircle className="size-12 text-red-500" />
+        <XCircle className="size-12 text-red-500 dark:text-red-400" />
         <div className="space-y-2">
           <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
           <p className="text-sm text-muted-foreground">{message}</p>
@@ -837,7 +840,7 @@ const DepartureTableRow: React.FC<DepartureTableRowProps> = ({
                 onClick={onDelete}
                 disabled={!canManage}
                 title="Smazat záznam"
-                className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/30 dark:hover:text-red-300"
               >
                 <Trash2 className="size-4" />
               </Button>
@@ -901,29 +904,16 @@ const DepartureTableRow: React.FC<DepartureTableRowProps> = ({
       </TableCell>
 
       <TableCell className="w-[200px] min-w-[200px]">
-        {departure.supervisorName ? (
-          <div className="flex items-start gap-2">
-            <UserCheck className="mt-0.5 size-4 shrink-0 text-blue-600" />
-            <div className="min-w-0">
-              <div
-                className="truncate py-0.5 text-sm font-medium leading-normal"
-                title={departure.supervisorName}
-              >
-                {departure.supervisorName}
-              </div>
-              {departure.supervisorEmail && (
-                <div
-                  className="truncate text-xs text-muted-foreground"
-                  title={departure.supervisorEmail}
-                >
-                  {departure.supervisorEmail}
-                </div>
-              )}
-            </div>
-          </div>
-        ) : (
-          <span className="text-xs text-muted-foreground">–</span>
-        )}
+        <PersonSnapshotCard
+          icon={UserCheck}
+          iconClassName="text-blue-600 dark:text-blue-400"
+          size="sm"
+          name={departure.supervisorName}
+          email={departure.supervisorEmail}
+          position={departure.supervisorPosition}
+          department={departure.supervisorDepartment}
+          unitName={departure.supervisorUnitName}
+        />
       </TableCell>
 
       <TableCell className="w-[160px] whitespace-nowrap">
@@ -1045,7 +1035,7 @@ const DepartureTableRow: React.FC<DepartureTableRowProps> = ({
               onClick={onRevert}
               disabled={!canManage}
               title="Vrátit zpět do plánovaných"
-              className="text-orange-600 hover:bg-orange-50 hover:text-orange-700 dark:hover:bg-orange-950"
+              className="text-orange-600 hover:bg-orange-50 hover:text-orange-700 dark:text-orange-400 dark:hover:bg-orange-950 dark:hover:text-orange-300"
             >
               <RotateCcw className="size-4" />
               <span className="ml-1 hidden whitespace-nowrap sm:inline">
@@ -1061,7 +1051,7 @@ const DepartureTableRow: React.FC<DepartureTableRowProps> = ({
               onClick={onCancel}
               disabled={!canManage}
               title="Odchod se neuskutečnil"
-              className="inline-flex items-center justify-center gap-1 text-orange-600 hover:bg-orange-50 hover:text-orange-700 dark:hover:bg-orange-950"
+              className="inline-flex items-center justify-center gap-1 text-orange-600 hover:bg-orange-50 hover:text-orange-700 dark:text-orange-400 dark:hover:bg-orange-950 dark:hover:text-orange-300"
             >
               <XCircle className="size-4" />
               <span className="hidden sm:inline">Neuskutečnil se</span>
@@ -1095,7 +1085,7 @@ const DepartureTableRow: React.FC<DepartureTableRowProps> = ({
               onClick={onDelete}
               disabled={!canManage}
               title="Smazat záznam"
-              className="text-red-600 hover:bg-red-50 hover:text-red-700"
+              className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/30 dark:hover:text-red-300"
             >
               <Trash2 className="size-4" />
             </Button>
@@ -2754,7 +2744,7 @@ export default function OffboardingPage() {
                               ) : (
                                 <ChevronRight className="size-4" />
                               )}
-                              <CalendarDays className="size-4 text-orange-600" />
+                              <CalendarDays className="size-4 text-orange-600 dark:text-orange-400" />
                               <span className="font-medium">
                                 {format(new Date(month + "-01"), "LLLL yyyy", {
                                   locale: cs,
@@ -3048,7 +3038,7 @@ export default function OffboardingPage() {
                               ) : (
                                 <ChevronRight className="size-4" />
                               )}
-                              <User className="size-4 text-red-600" />
+                              <User className="size-4 text-red-600 dark:text-red-400" />
                               <span className="font-medium">
                                 {format(new Date(month + "-01"), "LLLL yyyy", {
                                   locale: cs,
@@ -3396,7 +3386,7 @@ export default function OffboardingPage() {
       </div>
 
       {hasLoadedOnce && overdueUnconfirmed.length > 0 && (
-        <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400">
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
             <div>
@@ -3416,7 +3406,7 @@ export default function OffboardingPage() {
             {overdueUnconfirmed.slice(0, 3).map((d) => (
               <div
                 key={d.id}
-                className="flex items-center gap-2 rounded-md border border-red-200 bg-white px-2 py-1"
+                className="flex items-center gap-2 rounded-md border border-red-200 bg-white px-2 py-1 dark:border-red-900/60 dark:bg-background"
               >
                 <span className="font-medium">
                   {d.name} {d.surname}

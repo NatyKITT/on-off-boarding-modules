@@ -327,7 +327,7 @@ export function ProbationEvaluationPageClient({
   const backHref = "/nastupy"
 
   return (
-    <div className="min-h-screen bg-neutral-50 px-4 py-6">
+    <div className="min-h-screen bg-neutral-50 px-4 py-6 dark:bg-neutral-950">
       <div className="mx-auto max-w-4xl space-y-4">
         <div className="flex items-center gap-3">
           {canAccessApp && (
@@ -347,25 +347,27 @@ export function ProbationEvaluationPageClient({
         </div>
 
         {savedMessage && !dirty && (
-          <div className="flex items-start gap-3 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-            <CheckCircle className="mt-0.5 size-5 shrink-0 text-green-600" />
+          <div className="flex items-start gap-3 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-300">
+            <CheckCircle className="mt-0.5 size-5 shrink-0 text-green-600 dark:text-green-400" />
             <div>
               <p className="font-medium">
                 Vyhodnocení zkušební doby bylo úspěšně uloženo.
               </p>
-              <p className="mt-0.5 text-green-700">{savedMessage}</p>
+              <p className="mt-0.5 text-green-700 dark:text-green-400">
+                {savedMessage}
+              </p>
             </div>
           </div>
         )}
 
         {completed && !revisionOpen && (
-          <div className="flex items-start gap-3 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-            <CheckCircle className="mt-0.5 size-5 shrink-0 text-green-600" />
+          <div className="flex items-start gap-3 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-300">
+            <CheckCircle className="mt-0.5 size-5 shrink-0 text-green-600 dark:text-green-400" />
             <div>
               <p className="font-medium">
                 Vyhodnocení zkušební doby bylo finálně odesláno.
               </p>
-              <p className="mt-0.5 text-green-700">
+              <p className="mt-0.5 text-green-700 dark:text-green-400">
                 Formulář byl předán personálnímu oddělení.
               </p>
             </div>
@@ -373,7 +375,7 @@ export function ProbationEvaluationPageClient({
         )}
 
         {completed && revisionOpen && (
-          <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-100">
             <p className="font-medium">Formulář je otevřený k úpravě.</p>
             <p className="mt-1 text-xs">
               Upravte potřebné údaje a použijte tlačítko „Uložit změny“. Po
@@ -384,13 +386,13 @@ export function ProbationEvaluationPageClient({
         )}
 
         {unavailable && !loading && (
-          <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
             <p className="font-medium">
               {data?.request?.status === "CANCELLED"
                 ? "Vyhodnocení zkušební doby bylo zastaveno."
                 : "Platnost formuláře vypršela."}
             </p>
-            <p className="mt-1 text-amber-800">
+            <p className="mt-1 text-amber-800 dark:text-amber-300">
               {data?.request?.status === "CANCELLED"
                 ? "Zaměstnanec v průběhu zkušební doby ukončil pracovní poměr, hodnocení se proto dále nevyhodnocuje."
                 : "Odkaz na vyhodnocení zkušební doby již není platný."}
@@ -408,7 +410,7 @@ export function ProbationEvaluationPageClient({
         {error && !loading && (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <XCircle className="size-10 text-red-400" />
-            <p className="text-sm text-red-600">{error}</p>
+            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
           </div>
         )}
 

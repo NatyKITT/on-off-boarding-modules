@@ -22,6 +22,10 @@ import {
   notifyEmploymentDocumentsRemoved,
 } from "@/lib/onboarding-documents-lock"
 import { canReadOnboarding, canWriteOnboarding } from "@/lib/rbac"
+import {
+  resolveMentorPosition,
+  resolveSupervisorPositionByPositionNum,
+} from "@/lib/supervisor-snapshot-sync"
 
 export const dynamic = "force-dynamic"
 export const fetchCache = "force-no-store"
@@ -124,6 +128,9 @@ const updateSchema = z.object({
     .preprocess(emptyToUndefined, z.string().email())
     .optional()
     .nullable(),
+  mentorPosition: z.union([z.string(), z.null()]).optional(),
+  mentorDepartment: z.union([z.string(), z.null()]).optional(),
+  mentorUnitName: z.union([z.string(), z.null()]).optional(),
 
   notes: z.union([z.string(), z.null()]).optional(),
   status: z.enum(["NEW", "IN_PROGRESS", "COMPLETED"]).optional(),
@@ -369,6 +376,9 @@ async function serializeOnboardingRecord(record: OnboardingRecord) {
       record.mentorTitleAfter,
     ]),
     mentorEmail: record.mentorEmail ?? null,
+    mentorPosition: record.mentorPosition ?? null,
+    mentorDepartment: record.mentorDepartment ?? null,
+    mentorUnitName: record.mentorUnitName ?? null,
     linkedOffboarding,
     linkedChanges,
   }
@@ -415,6 +425,33 @@ export async function GET(_: NextRequest, { params }: RouteParams) {
         { status: "error", message: "Záznam nenalezen." },
         { status: 404 }
       )
+    }
+
+    if (!record.supervisorPosition && !record.supervisorDepartment) {
+      const resolved = await resolveSupervisorPositionByPositionNum(
+        record.positionNum
+      )
+      if (resolved) {
+        await prisma.employeeOnboarding.update({
+          where: { id: record.id },
+          data: resolved,
+        })
+        Object.assign(record, resolved)
+      }
+    }
+
+    if (!record.mentorPosition && !record.mentorDepartment) {
+      const resolvedMentor = await resolveMentorPosition(
+        record.mentorName,
+        record.mentorEmail
+      )
+      if (resolvedMentor) {
+        await prisma.employeeOnboarding.update({
+          where: { id: record.id },
+          data: resolvedMentor,
+        })
+        Object.assign(record, resolvedMentor)
+      }
     }
 
     return NextResponse.json({

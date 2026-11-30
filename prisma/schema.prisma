@@ -536,8 +536,11 @@ model EmployeeChange {
   personalNumber String?
   userEmail      String?
 
-  supervisorName  String?
-  supervisorEmail String?
+  supervisorName       String?
+  supervisorEmail      String?
+  supervisorPosition   String?
+  supervisorDepartment String?
+  supervisorUnitName   String?
 
   oldTitleBefore String?
   newTitleBefore String?

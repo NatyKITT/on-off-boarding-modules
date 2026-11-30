@@ -3,8 +3,7 @@
 Interní HR aplikace Úřadu městské části Praha 6 (a příspěvkové
 organizace KITT6) pro evidenci nástupů, odchodů a zaměstnaneckých
 změn, správu souvisejících dokumentů, žádosti o pracovnělékařskou
-prohlídku a pravidelné reportování. (Vyhodnocení zkušební doby je od
-verze 0.15.0 vypnuté – agendu přebírá Systemizace.)
+prohlídku a pravidelné reportování.
 
 Tato příručka je psaná tak, aby se dala použít i jako **podklad pro
 školení nových kolegů z HR** – vysvětluje krok za krokem, jak se která
@@ -108,7 +107,6 @@ odesílání e-mailů), „–“ = žádný přístup.
 | Zaměstnanecké změny                                                | Č + Z | Č + Z | Č + Z | Č        | –       |
 | Interní dokumenty – prohlížení a odeslání PDF                      | Č + Z | Č + Z | Č + Z | –        | –       |
 | Interní dokumenty – přiřazení, zámek, znovu-vygenerování           | Č + Z | Č + Z | –     | –        | –       |
-| Vyhodnocení zkušební doby (interní správa) – **vypnuto od 0.15.0** | –     | –     | –     | –        | –       |
 | Výstupní list (interní správa a podpis)                            | Č + Z | Č + Z | Č + Z | Podpis¹  | Podpis¹ |
 | Měsíční e-mailové reporty (Nástupy/Odchody/Změny)                  | Č + Z | Č + Z | Č + Z | Č        | –       |
 | Statistiky – prohlížení, export a odeslání PDF                     | Č + Z | Č + Z | Č + Z | Č + Z    | –       |
@@ -183,7 +181,6 @@ appce.
 | `/nastupy`                                | Seznam nástupů (plánované i skutečné)                                                     | ADMIN, HR, IT, READONLY |
 | `/nastupy/[id]`                           | Detail konkrétního nástupu                                                                | ADMIN, HR, IT, READONLY |
 | `/nastupy/[id]/editovat`                  | Úprava nástupu                                                                            | ADMIN, HR, IT           |
-| `/nastupy/[id]/vyhodnoceni-zkusebni-doby` | Vyhodnocení zkušební doby – **vypnuto od 0.15.0** (přesměruje na informaci o Systemizaci) | –                       |
 | `/odchody`                                | Seznam odchodů (plánované i skutečné)                                                     | ADMIN, HR, IT, READONLY |
 | `/odchody/[id]`                           | Detail konkrétního odchodu, včetně exit checklistu                                        | ADMIN, HR, IT, READONLY |
 | `/odchody/[id]/editovat`                  | Úprava odchodu                                                                            | ADMIN, HR, IT           |
@@ -214,7 +211,6 @@ společně s Dokumenty:
 | ------------------------------------ | ------------------------------------------------------------------------------------- | --------------- |
 | `/dokumenty/[hash]`                  | Vyplnění osobních dokumentů zaměstnancem                                              | Odkaz z e-mailu |
 | `/odchody-public/[token]`            | Vyplnění a podpis exit checklistu                                                     | Odkaz z e-mailu |
-| `/vyhodnoceni-zkusebni-doby/[token]` | **Vypnuto od 0.15.0** – zobrazí jen informaci, že se formulář přesunul do Systemizace | –               |
 
 Adresy ve tvaru `[id]`, `[hash]` a `[token]` jsou vždy vázané na
 konkrétní záznam – nejde o pevné, zapamatovatelné odkazy, ale o adresy
@@ -266,7 +262,11 @@ Z detailu nástupu se dále řídí:
   tří dokumentů zobrazuje všechna pole formuláře včetně nevyplněných
   nepovinných (s hodnotou „Nevyplněno"), aby bylo na první pohled
   jasné, co ještě chybí, a jeho rozložení sekcí odpovídá 1:1 kartám na
-  obrazovce.
+  obrazovce. Dotazník pro mzdovou agendu má u titulu před/za jménem
+  a akademických hodností povinná pole s možností zaškrtnout „Nemám
+  titul před/za jménem" / „Nemám akademické hodnosti", pokud se
+  skutečně nevztahují; u rodného čísla obdobně zaškrtávátko „Jsem
+  cizinec, nemám přidělené české rodné číslo".
 
   Sloupec **„Nástupní dokumenty"** v přehledu Nástupů ukazuje u
   každého zaměstnance ikonku a název všech tří dokumentů najednou,
@@ -312,14 +312,6 @@ Z detailu nástupu se dále řídí:
   příjmení, tituly nebo e-mail, než má uvedené v nástupu, upozorní se
   na to Personální oddělení v e-mailu o vyplnění i v historii
   dokumentu.
-
-- **Vyhodnocení zkušební doby je od verze 0.15.0 úplně vypnuté** –
-  agendu od 30. 10. 2026 přebírá Systemizace, která si sama rozesílá
-  pozvánky i upomínky. V appce zmizelo tlačítko i karta v okně
-  Dokumenty a veřejný odkaz zaměstnancům/nadřízeným zobrazí jen
-  informaci, že formulář byl přesunutý jinam. Historie dříve
-  vyplněných vyhodnocení (dřív, než se agenda přesunula) zůstává
-  v appce dál vidět, nic se nemazalo.
 
 - **Žádost o pracovnělékařskou prohlídku** – appka pro vstupní
   lékařskou prohlídku nového zaměstnance umí vygenerovat žádost přesně
@@ -1101,9 +1093,8 @@ Import v nastavení).
 ### 5.7 Přehled dokumentů
 
 Stránka **Dokumenty** (`/dokumenty`) ukazuje jedním pohledem, jak na
-tom je s dokumenty každý člověk v aplikaci – nástupní dokumenty,
-vyhodnocení zkušební doby i výstupní list, seřazené podle roku, měsíce
-a osoby. Nástupy a Odchody jsou přepínatelné jako dvě záložky vedle
+tom je s dokumenty každý člověk v aplikaci – nástupní dokumenty i
+výstupní list, seřazené podle roku, měsíce a osoby. Nástupy a Odchody jsou přepínatelné jako dvě záložky vedle
 sebe (ne pod sebou), aby se v dlouhém seznamu dalo rychleji
 orientovat.
 
@@ -1156,9 +1147,6 @@ záznam, na kterém nepotřebuje mít v aplikaci účet ani roli:
 - **Výstupní list** (`/odchody-public/[token]`) – odcházející
   zaměstnanec nebo jeho nadřízený zde potvrdí vrácení majetku,
   předání agendy a podepíše výstup.
-- **Vyhodnocení zkušební doby** (`/vyhodnoceni-zkusebni-doby/[token]`)
-  – od verze 0.15.0 vypnuto, odkaz zobrazí jen informaci, že se
-  formulář přesunul do Systemizace (agendu od 30. 10. 2026 přebírá).
 
 Podpis se v aplikaci vždy zapisuje s **celým jménem včetně titulů**
 (pokud je má přihlášený uživatel v aplikaci vyplněné) – u jména za
@@ -1196,12 +1184,6 @@ uloženém přes „Odeslat všem k podpisu" u daného odchodu. Pokud tam
 daný člověk není, je potřeba ho do seznamu přidat a znovu kliknout
 „Odeslat všem".
 
-**Proč se u vedoucího, který je zároveň tajemníkem, neposílá
-vyhodnocení zkušební doby ještě jednou tajemníkovi zvlášť?**
-Je to záměr – pokud je vedoucí odboru zároveň tajemníkem úřadu, jde o
-jednu a tu samou osobu, takže se stanovisko nevyžaduje dvakrát ani se
-neposílá zvláštní e-mail navíc.
-
 **Proč IT nemůže u některého zaměstnance upravit interní dokument?**
 Role IT smí interní dokumenty prohlížet a odeslat hotové PDF, ale
 přiřazení, zámek a znovu-vygenerování dokumentu je vyhrazené HR a
@@ -1234,8 +1216,6 @@ včetně jména, e-mailu a času.
 | **Výstupní list**                        | Modální okno u odchodu se všemi akcemi k výstupnímu procesu (odeslání k podpisu, osoby k podpisu, PDF, zámek, historie)                                                                                                                                           |
 | **Dokument výstupní list**               | Hlavní součást okna Výstupní list – strukturovaný dokument se sekcemi majetek, agenda, střet zájmů, podpis (v kódu appky označovaný jako „exit-checklist")                                                                                                        |
 | **Osoby k podpisu**                      | Skupina lidí (zaměstnanec, vedoucí, případně další signatáři, i v zastoupení), kterým HR naposledy poslala výstupní list k podpisu; podle ní se řídí cílené připomínky i to, kdo smí podepisovat – kdo z ní byl odebraný, nesmí podepsat, dokud není vrácen zpět  |
-| **Vyhodnocení zkušební doby**            | Formulář hodnocení zaměstnance nadřízeným na konci zkušební doby. **Od verze 0.15.0 v appce vypnuté** – agendu přebírá Systemizace.                                                                                                                               |
-| **Vyjádření tajemníka**                  | Druhá fáze vyhodnocení zkušební doby (viz výše) – tajemník úřadu se souhlasem/nesouhlasem, komentářem a podpisem vyjádří k doporučení nadřízeného, pokud jím není sám                                                                                             |
 | **Žádost o pracovnělékařskou prohlídku** | Formulář pro vstupní lékařskou prohlídku nového zaměstnance, generovaný appkou ve vzhledu skutečného formuláře úřadu; HR ho vytiskne, nechá podepsat/orazítkovat a podepsanou naskenovanou verzi nahraje zpět k přiložení do e-mailu zaměstnanci.                 |
 | **Zaměstnanecká změna**                  | Informační záznam o změně jména a/nebo pozice u stávajícího zaměstnance                                                                                                                                                                                           |
 | **Osobní číslo**                         | Identifikátor zaměstnance, podle kterého se automaticky propojují nástup a odchod                                                                                                                                                                                 |

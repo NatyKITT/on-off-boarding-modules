@@ -98,7 +98,16 @@ export function parseRecipientsEnv(value?: string | null): string[] {
 }
 
 export function getHrRecipientsFromEnv(): string[] {
-  return parseRecipientsEnv(process.env.HR_EMAILS)
+  return Array.from(
+    new Set([
+      ...parseRecipientsEnv(process.env.HR_NOTIFICATION_EMAILS),
+      ...parseRecipientsEnv(process.env.HR_EMAILS),
+    ])
+  )
+}
+
+export function getPayrollRecipientsFromEnv(): string[] {
+  return parseRecipientsEnv(process.env.PAYROLL_NOTIFICATION_EMAILS)
 }
 
 function formatName(
@@ -906,13 +915,90 @@ function buildEmailRecordCalendarEvent(r: EmailRecord) {
   }
 }
 
+function pluralCountCs(
+  n: number,
+  one: string,
+  few: string,
+  many: string
+): string {
+  if (n === 1) return `${n} ${one}`
+  if (n >= 2 && n <= 4) return `${n} ${few}`
+
+  return `${n} ${many}`
+}
+
+function buildAggregatedCalendarEvents(
+  records: EmailRecord[],
+  changes: EmployeeChangeEmailRecord[] = []
+) {
+  type Bucket = { onboarding: number; offboarding: number; maternity: number }
+  const byDate = new Map<string, Bucket>()
+
+  const getBucket = (iso: string) => {
+    const existing = byDate.get(iso)
+    if (existing) return existing
+
+    const created: Bucket = { onboarding: 0, offboarding: 0, maternity: 0 }
+    byDate.set(iso, created)
+    return created
+  }
+
+  for (const r of records) {
+    const iso = toIsoDateOnly(r.date)
+    if (!iso) continue
+
+    const bucket = getBucket(iso)
+    if (r.type === "onboarding") bucket.onboarding += 1
+    else bucket.offboarding += 1
+  }
+
+  for (const c of changes) {
+    if (c.type !== "MATERNITY_LEAVE") continue
+
+    const iso = toIsoDateOnly(c.effectiveDate)
+    if (!iso) continue
+
+    getBucket(iso).maternity += 1
+  }
+
+  return Array.from(byDate.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([iso, bucket]) => {
+      const parts: string[] = []
+      if (bucket.onboarding > 0) {
+        parts.push(
+          pluralCountCs(bucket.onboarding, "nástup", "nástupy", "nástupů")
+        )
+      }
+      if (bucket.offboarding > 0) {
+        parts.push(
+          pluralCountCs(bucket.offboarding, "odchod", "odchody", "odchodů")
+        )
+      }
+      if (bucket.maternity > 0) {
+        parts.push(
+          pluralCountCs(
+            bucket.maternity,
+            "odchod na mateřskou",
+            "odchody na mateřskou",
+            "odchodů na mateřskou"
+          )
+        )
+      }
+
+      return {
+        uid: `summary-${iso}@on-off-boarding`,
+        title: `Personální změny – ${parts.join(", ")}`,
+        date: iso,
+      }
+    })
+}
+
 export function buildEmailRecordsIcsAttachment(
   records: EmailRecord[],
   filename = "udalosti.ics"
 ): { filename: string; content: Buffer; contentType: string } | null {
-  const events = records
-    .map((r) => buildEmailRecordCalendarEvent(r))
-    .filter((e): e is NonNullable<typeof e> => e !== null)
+  const events = buildAggregatedCalendarEvents(records)
 
   if (!events.length) return null
 
@@ -1446,19 +1532,6 @@ function renderEmployeeChangeBubbles(
     .join("")
 }
 
-function buildEmployeeChangeCalendarEvent(record: EmployeeChangeEmailRecord) {
-  if (record.type !== "MATERNITY_LEAVE") return null
-
-  const iso = toIsoDateOnly(record.effectiveDate)
-  if (!iso) return null
-
-  return {
-    title: `Odchod na mateřskou dovolenou – ${formatEmployeeChangeName(record)}`,
-    description: buildEmployeeChangePositionSummary(record, false),
-    date: iso,
-  }
-}
-
 export function buildCombinedReportIcsAttachment(
   args: {
     records?: EmailRecord[]
@@ -1466,14 +1539,10 @@ export function buildCombinedReportIcsAttachment(
   },
   filename = "udalosti-report.ics"
 ): { filename: string; content: Buffer; contentType: string } | null {
-  const events = [
-    ...(args.records ?? [])
-      .map((r) => buildEmailRecordCalendarEvent(r))
-      .filter((e): e is NonNullable<typeof e> => e !== null),
-    ...(args.changes ?? [])
-      .map((r) => buildEmployeeChangeCalendarEvent(r))
-      .filter((e): e is NonNullable<typeof e> => e !== null),
-  ]
+  const events = buildAggregatedCalendarEvents(
+    args.records ?? [],
+    args.changes ?? []
+  )
 
   if (!events.length) return null
 
@@ -1488,9 +1557,7 @@ export function buildEmployeeChangeRecordsIcsAttachment(
   records: EmployeeChangeEmailRecord[],
   filename = "udalosti-zmeny.ics"
 ): { filename: string; content: Buffer; contentType: string } | null {
-  const events = records
-    .map((r) => buildEmployeeChangeCalendarEvent(r))
-    .filter((e): e is NonNullable<typeof e> => e !== null)
+  const events = buildAggregatedCalendarEvents([], records)
 
   if (!events.length) return null
 
@@ -2086,12 +2153,14 @@ type SendSignatureInviteEmailParams = {
   roleNote?: string | null
   pendingItems?: string[] | null
   headerSubtitle?: string | null
-  substituteInfo?: {
-    name: string
-    email?: string | null
-    position?: string | null
-    department?: string | null
-  } | null
+  substituteInfo?:
+    | {
+        name: string
+        email?: string | null
+        position?: string | null
+        department?: string | null
+      }[]
+    | null
   alsoActingOnBehalfOf?:
     | {
         name: string
@@ -2278,21 +2347,36 @@ export async function sendSignatureInviteEmail({
                   }
 
                   ${
-                    substituteInfo
+                    substituteInfo && substituteInfo.length > 0
                       ? `
                   <p class="intro-text" style="margin:0 0 10px 0;color:#374151;">
-                    Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:
+                    ${
+                      substituteInfo.length > 1
+                        ? "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedené pověřené osoby:"
+                        : "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:"
+                    }
                   </p>
-                  ${renderBehalfPersonTableHtml({
-                    name: substituteInfo.name,
-                    position: substituteInfo.position,
-                    department: substituteInfo.department,
-                  })}
+                  ${substituteInfo
+                    .map((substitute, index) =>
+                      renderBehalfPersonTableHtml({
+                        nameLabel:
+                          substituteInfo.length > 1
+                            ? `Zástupce ${index + 1}`
+                            : undefined,
+                        name: substitute.name,
+                        position: substitute.position,
+                        department: substitute.department,
+                      })
+                    )
+                    .join("")}
                   ${
                     pendingItems && pendingItems.length > 0
                       ? renderInfoBubbleHtml({
                           bgLight,
-                          title: "Agenda, kterou má zástupce ověřit a podepsat",
+                          title:
+                            substituteInfo.length > 1
+                              ? "Agenda, kterou mají zástupci ověřit a podepsat"
+                              : "Agenda, kterou má zástupce ověřit a podepsat",
                           bodyHtml: `
                     <div style="font-size:13px;color:#374151;line-height:1.6;">
                       ${pendingItems.map((item) => `• ${escapeHtml(item)}`).join("<br/>")}
@@ -2308,7 +2392,11 @@ export async function sendSignatureInviteEmail({
                     title: "Poznámka",
                     bodyHtml: `
                     <p style="margin:0;font-size:13px;line-height:1.6;color:#92400e;">
-                      Přestože byl přiřazen zástupce, tento výstupní list můžete v případě potřeby stále podepsat i Vy osobně.
+                      ${
+                        substituteInfo.length > 1
+                          ? "Přestože byli přiřazeni zástupci, tento výstupní list můžete v případě potřeby stále podepsat i Vy osobně."
+                          : "Přestože byl přiřazen zástupce, tento výstupní list můžete v případě potřeby stále podepsat i Vy osobně."
+                      }
                     </p>
                     `,
                   })}
@@ -2373,22 +2461,32 @@ export async function sendSignatureInviteEmail({
           "",
         ]
       : []),
-    ...(substituteInfo
+    ...(substituteInfo && substituteInfo.length > 0
       ? [
-          "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:",
-          `Zástupce: ${substituteInfo.name}`,
-          `Funkce: ${substituteInfo.position || "—"}`,
-          `Odbor/oddělení: ${substituteInfo.department || "—"}`,
-          "",
+          substituteInfo.length > 1
+            ? "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedené pověřené osoby:"
+            : "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:",
+          ...substituteInfo.flatMap((substitute, index) => [
+            substituteInfo.length > 1
+              ? `Zástupce ${index + 1}: ${substitute.name}`
+              : `Zástupce: ${substitute.name}`,
+            `Funkce: ${substitute.position || "—"}`,
+            `Odbor/oddělení: ${substitute.department || "—"}`,
+            "",
+          ]),
           ...(pendingItems && pendingItems.length > 0
             ? [
-                "Agenda, kterou má zástupce ověřit a podepsat:",
+                substituteInfo.length > 1
+                  ? "Agenda, kterou mají zástupci ověřit a podepsat:"
+                  : "Agenda, kterou má zástupce ověřit a podepsat:",
                 ...pendingItems.map((item) => `- ${item}`),
                 "",
               ]
             : []),
           "Poznámka:",
-          "Přestože byl přiřazen zástupce, tento výstupní list můžete v případě potřeby stále podepsat i Vy osobně.",
+          substituteInfo.length > 1
+            ? "Přestože byli přiřazeni zástupci, tento výstupní list můžete v případě potřeby stále podepsat i Vy osobně."
+            : "Přestože byl přiřazen zástupce, tento výstupní list můžete v případě potřeby stále podepsat i Vy osobně.",
           "",
         ]
       : []),
@@ -2700,9 +2798,11 @@ type SendSignatureSubstituteNoticeEmailParams = {
   employeeDepartment?: string | null
   employmentEndDate?: string | Date | null
   signUrl: string
-  substituteName: string
-  substitutePosition?: string | null
-  substituteDepartment?: string | null
+  substitutes: {
+    name: string
+    position?: string | null
+    department?: string | null
+  }[]
   roleNote?: string | null
   pendingItems?: string[] | null
   removed?: boolean
@@ -2716,14 +2816,13 @@ export async function sendSignatureSubstituteNoticeEmail({
   employeeDepartment,
   employmentEndDate,
   signUrl,
-  substituteName,
-  substitutePosition,
-  substituteDepartment,
+  substitutes,
   roleNote,
   pendingItems,
   removed = false,
   isFirstInvite = false,
 }: SendSignatureSubstituteNoticeEmailParams): Promise<void> {
+  const isMultiple = substitutes.length > 1
   const primary = "#00847C"
   const bgLight = "#E5F5F2"
 
@@ -2853,16 +2952,27 @@ export async function sendSignatureSubstituteNoticeEmail({
                   <p class="intro-text" style="margin:0 0 10px 0;color:#374151;">
                     ${
                       removed
-                        ? `Níže je uvedená zastupující osoba, které byl od této chvíle zrušen zástup:`
-                        : `Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:`
+                        ? isMultiple
+                          ? `Níže jsou uvedené zastupující osoby, kterým byl od této chvíle zrušen zástup:`
+                          : `Níže je uvedená zastupující osoba, které byl od této chvíle zrušen zástup:`
+                        : isMultiple
+                          ? `Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedené pověřené osoby:`
+                          : `Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:`
                     }
                   </p>
 
-                  ${renderBehalfPersonTableHtml({
-                    name: substituteName,
-                    position: substitutePosition,
-                    department: substituteDepartment,
-                  })}
+                  ${substitutes
+                    .map((substitute, index) =>
+                      renderBehalfPersonTableHtml({
+                        nameLabel: isMultiple
+                          ? `Zástupce ${index + 1}`
+                          : undefined,
+                        name: substitute.name,
+                        position: substitute.position,
+                        department: substitute.department,
+                      })
+                    )
+                    .join("")}
 
                   ${
                     removed
@@ -2942,11 +3052,19 @@ export async function sendSignatureSubstituteNoticeEmail({
           ? [roleNote, ""]
           : []),
     removed
-      ? "Níže je uvedená zastupující osoba, které byl od této chvíle zrušen zástup:"
-      : "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:",
-    `Zástupce: ${substituteName}`,
-    `Funkce: ${substitutePosition || "—"}`,
-    `Odbor/oddělení: ${substituteDepartment || "—"}`,
+      ? isMultiple
+        ? "Níže jsou uvedené zastupující osoby, kterým byl od této chvíle zrušen zástup:"
+        : "Níže je uvedená zastupující osoba, které byl od této chvíle zrušen zástup:"
+      : isMultiple
+        ? "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedené pověřené osoby:"
+        : "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:",
+    ...substitutes.flatMap((substitute, index) => [
+      isMultiple
+        ? `Zástupce ${index + 1}: ${substitute.name}`
+        : `Zástupce: ${substitute.name}`,
+      `Funkce: ${substitute.position || "—"}`,
+      `Odbor/oddělení: ${substitute.department || "—"}`,
+    ]),
     "",
     ...(removed
       ? [
@@ -7958,6 +8076,7 @@ type SendBehalfSignatureEmailParams = {
     department?: string | null
     obligations?: string[]
   }[]
+  coSubstituteNames?: string[]
 }
 
 export async function sendBehalfSignatureEmail({
@@ -7976,6 +8095,7 @@ export async function sendBehalfSignatureEmail({
   obligations,
   removed = false,
   additionalBehalfEntries,
+  coSubstituteNames,
 }: SendBehalfSignatureEmailParams): Promise<void> {
   const primary = "#00847C"
   const bgLight = "#E5F5F2"
@@ -8079,6 +8199,20 @@ export async function sendBehalfSignatureEmail({
                 <div style="font-size:13px;color:#374151;line-height:1.6;">
                   ${obligationsList.map((item) => `• ${escapeHtml(item)}`).join("<br/>")}
                 </div>
+                `,
+                    })
+                  : ""
+              }
+
+              ${
+                !removed && coSubstituteNames && coSubstituteNames.length > 0
+                  ? renderInfoBubbleHtml({
+                      bgLight,
+                      title: "Poznámka",
+                      bodyHtml: `
+                <p style="margin:0;font-size:13px;line-height:1.6;color:#374151;">
+                  Zastoupení za ${escapeHtml(behalfDisplayName)} je nastaveno i pro: ${escapeHtml(coSubstituteNames.join(", "))}.
+                </p>
                 `,
                     })
                   : ""
@@ -8201,6 +8335,12 @@ export async function sendBehalfSignatureEmail({
             ? "Agenda, kterou jste dříve měli ověřit a podepsat:"
             : "Agenda, kterou máte v zastoupení ověřit a podepsat:",
           ...obligationsList.map((item) => `- ${item}`),
+        ]
+      : []),
+    ...(!removed && coSubstituteNames && coSubstituteNames.length > 0
+      ? [
+          "",
+          `Poznámka: Zastoupení za ${behalfDisplayName} je nastaveno i pro: ${coSubstituteNames.join(", ")}.`,
         ]
       : []),
     ...(!removed &&

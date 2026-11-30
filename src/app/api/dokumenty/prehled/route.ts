@@ -81,24 +81,6 @@ type PersonRow = {
   documents: DocumentSummary[]
 }
 
-function probationStatusInfo(status: string): {
-  status: DocumentStatusBucket
-  statusLabel: string
-} {
-  switch (status) {
-    case "COMPLETED":
-      return { status: "completed", statusLabel: "Vyplněno" }
-    case "CANCELLED":
-      return { status: "draft", statusLabel: "Zrušeno" }
-    case "EXPIRED":
-      return { status: "draft", statusLabel: "Vypršelo" }
-    case "SENT":
-      return { status: "draft", statusLabel: "Odesláno, čeká na vyplnění" }
-    default:
-      return { status: "draft", statusLabel: "Nevyplněno" }
-  }
-}
-
 function exitChecklistStatusInfo(
   header: unknown,
   items: Array<{ signedAt: Date | null }>
@@ -155,20 +137,6 @@ export async function GET() {
             sentAt: true,
             sentBy: true,
             completedAt: true,
-          },
-        },
-        probationEvaluationRequest: {
-          select: {
-            id: true,
-            status: true,
-            sentAt: true,
-            sentBy: true,
-            sentByName: true,
-            lastReminderAt: true,
-            lastReminderBy: true,
-            lastReminderByName: true,
-            completedAt: true,
-            completedByName: true,
           },
         },
       },
@@ -243,49 +211,6 @@ export async function GET() {
             }),
       }
     })
-
-    if (!onboarding.probationEvaluationRequest) {
-      documents.push({
-        key: `onboarding-${onboarding.id}-probation`,
-        kind: "probation_evaluation",
-        documentType: null,
-        label: "Vyhodnocení zkušební doby",
-        status: "not_created",
-        statusLabel: "Nevytvořeno",
-        recordId: onboarding.id,
-        documentId: null,
-        note: null,
-      })
-    } else {
-      const request = onboarding.probationEvaluationRequest
-      const { status, statusLabel } = probationStatusInfo(request.status)
-
-      const note =
-        request.status === "COMPLETED"
-          ? `Vyplněno ${fmtNoteDate(request.completedAt) ?? ""}${
-              request.completedByName ? ` (${request.completedByName})` : ""
-            }`.trim()
-          : buildSentNote({
-              sentAt: request.sentAt,
-              sentByName: request.sentByName,
-              sentBy: request.sentBy,
-              reminderAt: request.lastReminderAt,
-              reminderByName: request.lastReminderByName,
-              reminderBy: request.lastReminderBy,
-            })
-
-      documents.push({
-        key: `onboarding-${onboarding.id}-probation`,
-        kind: "probation_evaluation",
-        documentType: null,
-        label: "Vyhodnocení zkušební doby",
-        status,
-        statusLabel,
-        recordId: onboarding.id,
-        documentId: request.id,
-        note,
-      })
-    }
 
     return {
       kind: "onboarding",
