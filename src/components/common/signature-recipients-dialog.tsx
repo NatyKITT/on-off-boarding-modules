@@ -507,6 +507,14 @@ export function SignatureRecipientsDialog({
   const pendingNewInvites = toInviteNew.length
   const pendingNewInviteEmails =
     groupRecipientsForInviteSend(toInviteNew).length
+  const pendingOriginalNotifications = new Set(
+    toInviteNew
+      .filter((r) => r.substituteForKey)
+      .map((r) => resolveOriginalBySubstituteKey(r.substituteForKey as string))
+      .filter((original): original is Recipient => Boolean(original))
+      .map((original) => original.email.trim().toLowerCase())
+  ).size
+  const pendingSendTotal = pendingNewInviteEmails + pendingOriginalNotifications
   const pendingRemovals = toRevoke.length
 
   function normalizeCompare(value?: string | null): string {
@@ -5267,7 +5275,7 @@ export function SignatureRecipientsDialog({
             ) : toRevoke.length > 0 && toInviteNew.length > 0 ? (
               <>
                 <Send className="size-4" />
-                Odeslat a uložit (odeslat {pendingNewInviteEmails}, odebrat{" "}
+                Odeslat a uložit (odeslat {pendingSendTotal}, odebrat{" "}
                 {toRevoke.length})
               </>
             ) : toRevoke.length > 0 ? (
@@ -5278,7 +5286,7 @@ export function SignatureRecipientsDialog({
             ) : toInviteNew.length > 0 ? (
               <>
                 <Send className="size-4" />
-                Odeslat a uložit (odeslat {pendingNewInviteEmails})
+                Odeslat a uložit (odeslat {pendingSendTotal})
               </>
             ) : (
               <>

@@ -2,6 +2,12 @@
 
 Historie významných změn v aplikaci On-Off-Boarding Modul. Nejnovější verze nahoře.
 
+## 0.18.5 – 2026-11-30
+
+### Opravy
+
+- **Počet u tlačítka „Odeslat a uložit" nově zahrnuje i e-mail, který se při přidání zástupu navíc odešle původní osobě** – dřív se u tlačítka počítal jen počet nových pozvánek (např. „odeslat 1" u jednoho nového zástupce), i když appka ve skutečnosti odešle dva e-maily (pozvánku zástupci i oznámení původní osobě, že má zástupce) – stejně jako to číslo u odebrání už dřív správně počítalo obě strany.
+
 ## 0.18.4 – 2026-11-27
 
 ### Opravy
