@@ -203,6 +203,7 @@ function renderExitChecklistInfoTable(args: {
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | Date | null
   extraRows?: Array<{
     label: string
@@ -223,8 +224,11 @@ function renderExitChecklistInfoTable(args: {
       value: args.employeePosition || "—",
     },
     {
-      label: "Odbor",
-      value: args.employeeDepartment || "—",
+      label: "Oddělení a Odbor",
+      value:
+        [args.employeeUnitName, args.employeeDepartment]
+          .filter(Boolean)
+          .join(" – ") || "—",
     },
     {
       label: "Datum odchodu",
@@ -374,6 +378,21 @@ function renderPlainInfoTableHtml(
   `,
     16
   )
+}
+
+function formatCoSubstitutesList(
+  coSubstitutes: {
+    name: string
+    position?: string | null
+    department?: string | null
+  }[]
+): string {
+  return coSubstitutes
+    .map((c) => {
+      const details = [c.position, c.department].filter(Boolean).join(", ")
+      return details ? `${c.name} (${details})` : c.name
+    })
+    .join(", ")
 }
 
 function renderBehalfPersonTableHtml(args: {
@@ -2148,6 +2167,7 @@ type SendSignatureInviteEmailParams = {
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | Date | null
   signUrl: string
   roleNote?: string | null
@@ -2177,6 +2197,7 @@ export async function sendSignatureInviteEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   signUrl,
   roleNote,
@@ -2189,6 +2210,7 @@ export async function sendSignatureInviteEmail({
   const bgLight = "#E5F5F2"
 
   const greeting = "Dobrý den,"
+  const ownAgendaAlreadyShown = Boolean(pendingItems && pendingItems.length > 0)
   const titleArgs = {
     roleLabel: headerSubtitle ? "Vedoucí odboru" : null,
     hasSubstituteInfo: Boolean(substituteInfo),
@@ -2276,13 +2298,16 @@ export async function sendSignatureInviteEmail({
                     employeeName,
                     employeePosition,
                     employeeDepartment,
+                    employeeUnitName,
                     employmentEndDate,
                   })}
 
                   ${
                     pendingItems && pendingItems.length > 0
                       ? renderAgendaItemsBoxHtml(
-                          "Vaše agenda – zbývá Vám podepsat:",
+                          substituteInfo && substituteInfo.length > 0
+                            ? "Vaše agenda – zbývá Vám podepsat (případně i Vašim zástupcům):"
+                            : "Vaše agenda – zbývá Vám podepsat:",
                           pendingItems,
                           bgLight
                         )
@@ -2352,8 +2377,8 @@ export async function sendSignatureInviteEmail({
                   <p class="intro-text" style="margin:0 0 10px 0;color:#374151;">
                     ${
                       substituteInfo.length > 1
-                        ? "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedené pověřené osoby:"
-                        : "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:"
+                        ? "K vaší agendě tohoto výstupního listu jsou navíc přiřazeni níže uvedení zástupci:"
+                        : "K vaší agendě tohoto výstupního listu je navíc přiřazen níže uvedený zástupce:"
                     }
                   </p>
                   ${substituteInfo
@@ -2370,7 +2395,9 @@ export async function sendSignatureInviteEmail({
                     )
                     .join("")}
                   ${
-                    pendingItems && pendingItems.length > 0
+                    !ownAgendaAlreadyShown &&
+                    pendingItems &&
+                    pendingItems.length > 0
                       ? renderInfoBubbleHtml({
                           bgLight,
                           title:
@@ -2394,8 +2421,8 @@ export async function sendSignatureInviteEmail({
                     <p style="margin:0;font-size:13px;line-height:1.6;color:#92400e;">
                       ${
                         substituteInfo.length > 1
-                          ? "Přestože byli přiřazeni zástupci, tento výstupní list můžete v případě potřeby stále podepsat i Vy osobně."
-                          : "Přestože byl přiřazen zástupce, tento výstupní list můžete v případě potřeby stále podepsat i Vy osobně."
+                          ? "I se zástupci zůstáváte hlavní odpovědnou osobou – podepsat výstupní list můžete vždy i Vy sami."
+                          : "I se zástupcem zůstáváte hlavní odpovědnou osobou – podepsat výstupní list můžete vždy i Vy sami."
                       }
                     </p>
                     `,
@@ -2426,11 +2453,16 @@ export async function sendSignatureInviteEmail({
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
     "",
     ...(pendingItems && pendingItems.length > 0
-      ? agendaItemsTextLines("Vaše agenda – zbývá Vám podepsat:", pendingItems)
+      ? agendaItemsTextLines(
+          substituteInfo && substituteInfo.length > 0
+            ? "Vaše agenda – zbývá Vám podepsat (případně i Vašim zástupcům):"
+            : "Vaše agenda – zbývá Vám podepsat:",
+          pendingItems
+        )
       : roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE
         ? agendaItemsTextLines(
             "Jako vedoucí odboru potvrzujete a podepisujete tyto sekce:",
@@ -2464,8 +2496,8 @@ export async function sendSignatureInviteEmail({
     ...(substituteInfo && substituteInfo.length > 0
       ? [
           substituteInfo.length > 1
-            ? "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedené pověřené osoby:"
-            : "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:",
+            ? "K vaší agendě tohoto výstupního listu jsou navíc přiřazeni níže uvedení zástupci:"
+            : "K vaší agendě tohoto výstupního listu je navíc přiřazen níže uvedený zástupce:",
           ...substituteInfo.flatMap((substitute, index) => [
             substituteInfo.length > 1
               ? `Zástupce ${index + 1}: ${substitute.name}`
@@ -2474,7 +2506,7 @@ export async function sendSignatureInviteEmail({
             `Odbor/oddělení: ${substitute.department || "—"}`,
             "",
           ]),
-          ...(pendingItems && pendingItems.length > 0
+          ...(!ownAgendaAlreadyShown && pendingItems && pendingItems.length > 0
             ? [
                 substituteInfo.length > 1
                   ? "Agenda, kterou mají zástupci ověřit a podepsat:"
@@ -2485,8 +2517,8 @@ export async function sendSignatureInviteEmail({
             : []),
           "Poznámka:",
           substituteInfo.length > 1
-            ? "Přestože byli přiřazeni zástupci, tento výstupní list můžete v případě potřeby stále podepsat i Vy osobně."
-            : "Přestože byl přiřazen zástupce, tento výstupní list můžete v případě potřeby stále podepsat i Vy osobně.",
+            ? "I se zástupci zůstáváte hlavní odpovědnou osobou – podepsat výstupní list můžete vždy i Vy sami."
+            : "I se zástupcem zůstáváte hlavní odpovědnou osobou – podepsat výstupní list můžete vždy i Vy sami.",
           "",
         ]
       : []),
@@ -2511,6 +2543,7 @@ type SendExitChecklistSignatureReminderEmailParams = {
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | Date | null
   daysBeforeEnd: number
   signUrl: string
@@ -2531,6 +2564,7 @@ export async function sendExitChecklistSignatureReminderEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   daysBeforeEnd,
   signUrl,
@@ -2633,6 +2667,7 @@ export async function sendExitChecklistSignatureReminderEmail({
                     employeeName,
                     employeePosition,
                     employeeDepartment,
+                    employeeUnitName,
                     employmentEndDate,
                   })}
 
@@ -2735,7 +2770,7 @@ export async function sendExitChecklistSignatureReminderEmail({
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
     "",
     ...(isEmployee
@@ -2796,6 +2831,7 @@ type SendSignatureSubstituteNoticeEmailParams = {
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | Date | null
   signUrl: string
   substitutes: {
@@ -2814,6 +2850,7 @@ export async function sendSignatureSubstituteNoticeEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   signUrl,
   substitutes,
@@ -2924,6 +2961,7 @@ export async function sendSignatureSubstituteNoticeEmail({
                     employeeName,
                     employeePosition,
                     employeeDepartment,
+                    employeeUnitName,
                     employmentEndDate,
                   })}
 
@@ -2956,8 +2994,8 @@ export async function sendSignatureSubstituteNoticeEmail({
                           ? `Níže jsou uvedené zastupující osoby, kterým byl od této chvíle zrušen zástup:`
                           : `Níže je uvedená zastupující osoba, které byl od této chvíle zrušen zástup:`
                         : isMultiple
-                          ? `Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedené pověřené osoby:`
-                          : `Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:`
+                          ? `K vaší agendě tohoto výstupního listu jsou navíc přiřazeni níže uvedení zástupci:`
+                          : `K vaší agendě tohoto výstupního listu je navíc přiřazen níže uvedený zástupce:`
                     }
                   </p>
 
@@ -3038,7 +3076,7 @@ export async function sendSignatureSubstituteNoticeEmail({
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
     "",
     ...(roleNote === EXIT_CHECKLIST_MANAGER_ROLE_NOTE
@@ -3056,8 +3094,8 @@ export async function sendSignatureSubstituteNoticeEmail({
         ? "Níže jsou uvedené zastupující osoby, kterým byl od této chvíle zrušen zástup:"
         : "Níže je uvedená zastupující osoba, které byl od této chvíle zrušen zástup:"
       : isMultiple
-        ? "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedené pověřené osoby:"
-        : "Personální oddělení zároveň pro podpis tohoto výstupního listu a vaší agendy vybralo jako zástupce níže uvedenou pověřenou osobu:",
+        ? "K vaší agendě tohoto výstupního listu jsou navíc přiřazeni níže uvedení zástupci:"
+        : "K vaší agendě tohoto výstupního listu je navíc přiřazen níže uvedený zástupce:",
     ...substitutes.flatMap((substitute, index) => [
       isMultiple
         ? `Zástupce ${index + 1}: ${substitute.name}`
@@ -3107,6 +3145,7 @@ type SendEmployeeExitChecklistInviteEmailParams = {
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | Date | null
   signUrl: string
 }
@@ -3157,6 +3196,7 @@ export async function sendEmployeeExitChecklistInviteEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   signUrl,
 }: SendEmployeeExitChecklistInviteEmailParams): Promise<void> {
@@ -3247,6 +3287,7 @@ export async function sendEmployeeExitChecklistInviteEmail({
                     employeeName,
                     employeePosition,
                     employeeDepartment,
+                    employeeUnitName,
                     employmentEndDate,
                   })}
 
@@ -3364,7 +3405,7 @@ export async function sendEmployeeExitChecklistInviteEmail({
     "Aby byl Váš odchod řádně ukončen, je potřeba předat agendu, vrátit svěřený majetek, vyrovnat případné závazky a elektronicky podepsat výstupní list.",
     "",
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
     "",
     "1. Krok: Fyzické vrácení majetku a vyrovnání závazků",
@@ -6639,6 +6680,7 @@ export async function sendExitChecklistSignatureNoLongerNeededEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   reason,
   isManager,
@@ -6651,6 +6693,7 @@ export async function sendExitChecklistSignatureNoLongerNeededEmail({
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | Date | null
   reason: ExitChecklistSignatureNoLongerNeededReason
   isManager?: boolean
@@ -6724,6 +6767,7 @@ export async function sendExitChecklistSignatureNoLongerNeededEmail({
                 employeeName,
                 employeePosition,
                 employeeDepartment,
+                employeeUnitName,
                 employmentEndDate,
               })}
 
@@ -6781,7 +6825,7 @@ export async function sendExitChecklistSignatureNoLongerNeededEmail({
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
     "",
     secondSentence,
@@ -6814,6 +6858,7 @@ export async function sendExitChecklistSignatureAvailableAgainEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   signUrl,
   isManager,
@@ -6826,6 +6871,7 @@ export async function sendExitChecklistSignatureAvailableAgainEmail({
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | Date | null
   signUrl: string
   isManager?: boolean
@@ -6898,6 +6944,7 @@ export async function sendExitChecklistSignatureAvailableAgainEmail({
                 employeeName,
                 employeePosition,
                 employeeDepartment,
+                employeeUnitName,
                 employmentEndDate,
               })}
 
@@ -6945,7 +6992,7 @@ export async function sendExitChecklistSignatureAvailableAgainEmail({
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
     "",
     secondSentence,
@@ -6978,6 +7025,7 @@ export async function sendExitChecklistUnresolvedItemsEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   items,
   checklistUrl,
@@ -6986,6 +7034,7 @@ export async function sendExitChecklistUnresolvedItemsEmail({
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | null
   items: ExitChecklistUnresolvedItem[]
   checklistUrl?: string | null
@@ -7039,6 +7088,7 @@ export async function sendExitChecklistUnresolvedItemsEmail({
                 employeeName,
                 employeePosition,
                 employeeDepartment,
+                employeeUnitName,
                 employmentEndDate,
               })}
 
@@ -7097,7 +7147,7 @@ export async function sendExitChecklistUnresolvedItemsEmail({
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${employmentEndDate || "—"}`,
     "",
     "U výstupního listu byly nově označeny jako nevyrovnané tyto položky:",
@@ -7120,6 +7170,7 @@ export async function sendSignatureAccessRevokedEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   stillHasOtherAccess,
   pendingItems,
@@ -7128,6 +7179,7 @@ export async function sendSignatureAccessRevokedEmail({
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | null
   stillHasOtherAccess?: boolean
   pendingItems?: string[] | null
@@ -7193,6 +7245,7 @@ export async function sendSignatureAccessRevokedEmail({
                 employeeName,
                 employeePosition,
                 employeeDepartment,
+                employeeUnitName,
                 employmentEndDate,
               })}
 
@@ -7231,7 +7284,7 @@ export async function sendSignatureAccessRevokedEmail({
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
     ...(pendingItemsList.length > 0
       ? [
@@ -7256,6 +7309,7 @@ export async function sendSignatureAgendaChangedEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   addedLabels,
   removedLabels,
@@ -7266,6 +7320,7 @@ export async function sendSignatureAgendaChangedEmail({
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | null
   addedLabels: string[]
   removedLabels: string[]
@@ -7330,6 +7385,7 @@ export async function sendSignatureAgendaChangedEmail({
                 employeeName,
                 employeePosition,
                 employeeDepartment,
+                employeeUnitName,
                 employmentEndDate,
               })}
 
@@ -7412,7 +7468,7 @@ export async function sendSignatureAgendaChangedEmail({
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${employmentEndDate || "—"}`,
     "",
     ...(hasAdded
@@ -7448,6 +7504,7 @@ export async function sendSignatureAccessRestoredEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   signUrl,
   pendingItems,
@@ -7456,6 +7513,7 @@ export async function sendSignatureAccessRestoredEmail({
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | null
   signUrl: string
   pendingItems?: string[] | null
@@ -7515,6 +7573,7 @@ export async function sendSignatureAccessRestoredEmail({
                 employeeName,
                 employeePosition,
                 employeeDepartment,
+                employeeUnitName,
                 employmentEndDate,
               })}
 
@@ -7576,7 +7635,7 @@ export async function sendSignatureAccessRestoredEmail({
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
     ...(pendingItemsList.length > 0
       ? [
@@ -7598,9 +7657,11 @@ export async function sendSignatureAccessRestoredEmail({
 
 type SendExitChecklistCompletedEmailParams = {
   to: string[]
+  audience: "hr" | "info"
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | Date | null
   completedByName?: string | null
   checklistUrl: string
@@ -7612,11 +7673,12 @@ type SendExitChecklistCompletedEmailParams = {
 
 export async function sendExitChecklistCompletedEmail({
   to,
+  audience,
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
-  completedByName,
   checklistUrl,
   pdfBuffer,
   pdfFilename,
@@ -7672,48 +7734,48 @@ export async function sendExitChecklistCompletedEmail({
                     byl kompletně vyplněn a podepsán.
                   </p>
 
-                  <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 18px 0;">
-                    <tr>
-                      <td bgcolor="${bgLight}" style="padding:12px 16px;border:1px solid #d9ece7;border-radius:8px;font-size:13px;color:#0B4A46;line-height:1.5;">
-                        ${
-                          pdfBuffer
-                            ? "V příloze najdete podepsané PDF výstupního listu."
-                            : `Nezapomeňte prosím zaslat podepsanou PDF verzi výstupního listu zaměstnanci.`
-                        }
-                        ${
-                          employeeNotified
-                            ? ` Zaměstnanci byla automaticky zaslána informace o dokončení a výzva k vyzvednutí zápočtového listu.`
-                            : ""
-                        }
-                        Domluvte si se zaměstnancem předání
-                        zápočtového listu a poté výstupní list prosím označte
-                        jako hotový a zamkněte pro další úpravy.
-                      </td>
-                    </tr>
-                  </table>
-
                   ${renderExitChecklistInfoTable({
                     primary,
                     bgLight,
                     employeeName,
                     employeePosition,
                     employeeDepartment,
+                    employeeUnitName,
                     employmentEndDate,
-                    extraRows: completedByName
-                      ? [
-                          {
-                            label: "Dokončeno",
-                            value: completedByName,
-                            strong: true,
-                          },
-                        ]
-                      : [],
                   })}
 
-                  ${renderExitChecklistUnresolvedAlertHtml(unresolvedItems)}
+                  <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 18px 0;">
+                    <tr>
+                      <td bgcolor="${bgLight}" style="background-color:${bgLight};padding:12px 16px;border:1px solid #d9ece7;border-radius:8px;font-size:13px;color:#0B4A46;line-height:1.5;">
+                        ${
+                          audience === "hr"
+                            ? `${
+                                pdfBuffer
+                                  ? "V příloze najdete podepsané PDF výstupního listu."
+                                  : `Nezapomeňte prosím zaslat podepsanou PDF verzi výstupního listu zaměstnanci.`
+                              }${
+                                employeeNotified
+                                  ? ` Zaměstnanci byla automaticky zaslána informace o dokončení a výzva k vyzvednutí zápočtového listu.`
+                                  : ""
+                              } Domluvte si se zaměstnancem předání
+                        zápočtového listu a poté výstupní list prosím označte
+                        jako hotový a zamkněte pro další úpravy.`
+                            : "Výstupní list zaměstnance byl kompletně vyplněn a podepsán. V příloze najdete jeho podepsané PDF."
+                        }
+                      </td>
+                    </tr>
+                  </table>
 
-                  ${wrapWithBottomSpacing(
-                    `
+                  ${
+                    audience === "hr"
+                      ? renderExitChecklistUnresolvedAlertHtml(unresolvedItems)
+                      : ""
+                  }
+
+                  ${
+                    audience === "hr"
+                      ? wrapWithBottomSpacing(
+                          `
                   <table border="0" cellpadding="0" cellspacing="0">
                     <tr>
                       <td bgcolor="${primary}" style="border-radius:6px;background-color:${primary};border:1px solid ${primary};">
@@ -7727,9 +7789,14 @@ export async function sendExitChecklistCompletedEmail({
                     </tr>
                   </table>
                   `,
-                    24
-                  )}
+                          24
+                        )
+                      : ""
+                  }
 
+                  ${
+                    audience === "hr"
+                      ? `
                   <p style="margin:0 0 4px 0;font-family:${EMAIL_FONT_FAMILY};font-size:12px;color:#6b7280;">
                     Pokud tlačítko nefunguje, zkopírujte tento odkaz do prohlížeče:
                   </p>
@@ -7738,6 +7805,9 @@ export async function sendExitChecklistCompletedEmail({
                       ${escapeHtml(checklistUrl)}
                     </a>
                   </p>
+                  `
+                      : ""
+                  }
                 </td>
               </tr>
 
@@ -7752,23 +7822,29 @@ export async function sendExitChecklistCompletedEmail({
   const text = [
     `výstupní list je kompletně vyplněn – ${employeeName}`,
     "",
-    pdfBuffer
-      ? "V příloze najdete podepsané PDF výstupního listu."
-      : `Nezapomeňte prosím zaslat podepsanou PDF verzi výstupního listu zaměstnanci.`,
-    employeeNotified
-      ? `Zaměstnanci byla automaticky zaslána informace o dokončení a výzva k vyzvednutí zápočtového listu.`
-      : "",
-    `Domluvte si se zaměstnancem předání zápočtového listu a poté výstupní list prosím označte jako hotový a zamkněte pro další úpravy.`,
-    "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
-    completedByName ? `Dokončila osoba: ${completedByName}` : "",
     "",
-    ...renderExitChecklistUnresolvedAlertText(unresolvedItems),
-    `Odkaz: ${checklistUrl}`,
+    ...(audience === "hr"
+      ? [
+          pdfBuffer
+            ? "V příloze najdete podepsané PDF výstupního listu."
+            : `Nezapomeňte prosím zaslat podepsanou PDF verzi výstupního listu zaměstnanci.`,
+          employeeNotified
+            ? `Zaměstnanci byla automaticky zaslána informace o dokončení a výzva k vyzvednutí zápočtového listu.`
+            : "",
+          `Domluvte si se zaměstnancem předání zápočtového listu a poté výstupní list prosím označte jako hotový a zamkněte pro další úpravy.`,
+        ]
+      : [
+          "Výstupní list zaměstnance byl kompletně vyplněn a podepsán. V příloze najdete jeho podepsané PDF.",
+        ]),
     "",
+    ...(audience === "hr"
+      ? renderExitChecklistUnresolvedAlertText(unresolvedItems)
+      : []),
+    ...(audience === "hr" ? [`Odkaz: ${checklistUrl}`, ""] : []),
     ...renderHrContactsText(),
   ]
     .filter(Boolean)
@@ -7797,6 +7873,7 @@ type SendExitChecklistCompletedToEmployeeEmailParams = {
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | Date | null
   pdfBuffer?: Buffer | null
   pdfFilename?: string | null
@@ -7808,6 +7885,7 @@ export async function sendExitChecklistCompletedToEmployeeEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   pdfBuffer,
   pdfFilename,
@@ -7859,7 +7937,7 @@ export async function sendExitChecklistCompletedToEmployeeEmail({
                   <p style="margin:0 0 18px 0;font-size:14px;color:#374151;line-height:1.6;">
                     Váš výstupní list byl kompletně vyplněn a podepsán všemi
                     zúčastněnými stranami. Pro vyzvednutí zápočtového listu se
-                    prosím dostavte na Personální oddělení.
+                    prosím dostavte po osobní domluvě na Personální oddělení.
                   </p>
 
                   ${
@@ -7876,8 +7954,17 @@ export async function sendExitChecklistCompletedToEmployeeEmail({
                     employeeName,
                     employeePosition,
                     employeeDepartment,
+                    employeeUnitName,
                     employmentEndDate,
                   })}
+
+                  <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 18px 0;">
+                    <tr>
+                      <td bgcolor="${bgLight}" style="background-color:${bgLight};padding:12px 16px;border:1px solid #d9ece7;border-radius:8px;font-size:13px;color:#0B4A46;line-height:1.5;">
+                        V příloze najdete PDF s vyplněným výstupním listem.
+                      </td>
+                    </tr>
+                  </table>
 
                   ${renderExitChecklistUnresolvedAlertHtml(unresolvedItems)}
                 </td>
@@ -7894,15 +7981,17 @@ export async function sendExitChecklistCompletedToEmployeeEmail({
   const text = [
     "Dobrý den,",
     "",
-    "Váš výstupní list byl kompletně vyplněn a podepsán všemi zúčastněnými stranami. Pro vyzvednutí zápočtového listu se prosím dostavte na Personální oddělení.",
+    "Váš výstupní list byl kompletně vyplněn a podepsán všemi zúčastněnými stranami. Pro vyzvednutí zápočtového listu se prosím dostavte po osobní domluvě na Personální oddělení.",
     unresolvedItems.length > 0
       ? `U některých položek je uvedená odpověď „Ne" – pro informaci přehled níže, co případně ještě zbývá dořešit.`
       : "",
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
+    "",
+    "V příloze najdete PDF s vyplněným výstupním listem.",
     "",
     ...renderExitChecklistUnresolvedAlertText(unresolvedItems),
     ...renderHrContactsText(),
@@ -7933,6 +8022,7 @@ type SendExitChecklistPdfEmailParams = {
   employeeName: string
   employeePosition?: string | null
   employeeDepartment?: string | null
+  employeeUnitName?: string | null
   employmentEndDate?: string | Date | null
   message?: string | null
   pdfBuffer: Buffer
@@ -7944,6 +8034,7 @@ export async function sendExitChecklistPdfEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   message,
   pdfBuffer,
@@ -8004,6 +8095,7 @@ export async function sendExitChecklistPdfEmail({
                     employeeName,
                     employeePosition,
                     employeeDepartment,
+                    employeeUnitName,
                     employmentEndDate,
                   })}
 
@@ -8031,7 +8123,7 @@ export async function sendExitChecklistPdfEmail({
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${fmtDate(employmentEndDate)}`,
     message ? `Zpráva: ${message}` : "",
     "",
@@ -8066,6 +8158,7 @@ type SendBehalfSignatureEmailParams = {
   employeeName: string
   employeePosition: string
   employeeDepartment: string
+  employeeUnitName?: string | null
   employmentEndDate: string
   signUrl: string
   obligations?: string[]
@@ -8076,7 +8169,11 @@ type SendBehalfSignatureEmailParams = {
     department?: string | null
     obligations?: string[]
   }[]
-  coSubstituteNames?: string[]
+  coSubstitutes?: {
+    name: string
+    position?: string | null
+    department?: string | null
+  }[]
 }
 
 export async function sendBehalfSignatureEmail({
@@ -8090,12 +8187,13 @@ export async function sendBehalfSignatureEmail({
   employeeName,
   employeePosition,
   employeeDepartment,
+  employeeUnitName,
   employmentEndDate,
   signUrl,
   obligations,
   removed = false,
   additionalBehalfEntries,
-  coSubstituteNames,
+  coSubstitutes,
 }: SendBehalfSignatureEmailParams): Promise<void> {
   const primary = "#00847C"
   const bgLight = "#E5F5F2"
@@ -8163,6 +8261,7 @@ export async function sendBehalfSignatureEmail({
                 employeeName,
                 employeePosition,
                 employeeDepartment,
+                employeeUnitName,
                 employmentEndDate,
               })}
 
@@ -8205,13 +8304,13 @@ export async function sendBehalfSignatureEmail({
               }
 
               ${
-                !removed && coSubstituteNames && coSubstituteNames.length > 0
+                !removed && coSubstitutes && coSubstitutes.length > 0
                   ? renderInfoBubbleHtml({
                       bgLight,
                       title: "Poznámka",
                       bodyHtml: `
                 <p style="margin:0;font-size:13px;line-height:1.6;color:#374151;">
-                  Zastoupení za ${escapeHtml(behalfDisplayName)} je nastaveno i pro: ${escapeHtml(coSubstituteNames.join(", "))}.
+                  Zastoupení za ${escapeHtml(behalfDisplayName)} je nastaveno i pro: ${escapeHtml(formatCoSubstitutesList(coSubstitutes))}.
                 </p>
                 `,
                     })
@@ -8313,7 +8412,7 @@ export async function sendBehalfSignatureEmail({
     "",
     `Zaměstnanec: ${employeeName}`,
     `Pozice: ${employeePosition || "—"}`,
-    `Odbor: ${employeeDepartment || "—"}`,
+    `Oddělení a Odbor: ${[employeeUnitName, employeeDepartment].filter(Boolean).join(" – ") || "—"}`,
     `Datum odchodu: ${employmentEndDate || "—"}`,
     "",
     removed
@@ -8337,10 +8436,10 @@ export async function sendBehalfSignatureEmail({
           ...obligationsList.map((item) => `- ${item}`),
         ]
       : []),
-    ...(!removed && coSubstituteNames && coSubstituteNames.length > 0
+    ...(!removed && coSubstitutes && coSubstitutes.length > 0
       ? [
           "",
-          `Poznámka: Zastoupení za ${behalfDisplayName} je nastaveno i pro: ${coSubstituteNames.join(", ")}.`,
+          `Poznámka: Zastoupení za ${behalfDisplayName} je nastaveno i pro: ${formatCoSubstitutesList(coSubstitutes)}.`,
         ]
       : []),
     ...(!removed &&

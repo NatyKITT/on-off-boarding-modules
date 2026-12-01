@@ -1348,9 +1348,10 @@ export async function PUT(
 
     if (completion.isComplete && !alreadyNotified) {
       const payrollRecipients = getPayrollRecipientsFromEnv()
-      const recipients = Array.from(
+      const hrRecipients = Array.from(new Set(getHrRecipientsFromEnv()))
+      const hrRecipientsSet = new Set(hrRecipients)
+      const everyoneElseRecipients = Array.from(
         new Set([
-          ...getHrRecipientsFromEnv(),
           ...resolveManagerNotificationEmails(data),
           ...(data.sectionCResponsible?.email
             ? [data.sectionCResponsible.email.trim()]
@@ -1362,10 +1363,10 @@ export async function PUT(
             .map((contact) => contact.email)
             .filter(Boolean),
         ])
-      )
+      ).filter((email) => !hrRecipientsSet.has(email))
       const baseUrl = getAppBaseUrl()
 
-      if (recipients.length > 0 && baseUrl) {
+      if ((hrRecipients.length > 0 || everyoneElseRecipients.length > 0) && baseUrl) {
         try {
           const pdfBuffer = await tryFetchExitChecklistPdfBuffer({
             cookie: req.headers.get("cookie") ?? "",
@@ -1382,9 +1383,8 @@ export async function PUT(
 
           const completionEmployeePosition =
             updatedChecklist.offboarding.positionName ?? ""
-          const completionEmployeeDepartment = [data.department, data.unitName]
-            .filter(Boolean)
-            .join(" – ")
+          const completionEmployeeDepartment = data.department
+          const completionEmployeeUnitName = data.unitName
           const completionEmploymentEndDate =
             updatedChecklist.offboarding.actualEnd ??
             updatedChecklist.offboarding.plannedEnd ??
@@ -1401,6 +1401,7 @@ export async function PUT(
                 employeeName: data.employeeName,
                 employeePosition: completionEmployeePosition,
                 employeeDepartment: completionEmployeeDepartment,
+                employeeUnitName: completionEmployeeUnitName,
                 employmentEndDate: completionEmploymentEndDate,
                 pdfBuffer,
                 pdfFilename: completionPdfFilename,
@@ -1415,19 +1416,41 @@ export async function PUT(
             }
           }
 
-          await sendExitChecklistCompletedEmail({
-            to: recipients,
-            employeeName: data.employeeName,
-            employeePosition: completionEmployeePosition,
-            employeeDepartment: completionEmployeeDepartment,
-            employmentEndDate: completionEmploymentEndDate,
-            completedByName: user.name ?? user.email ?? null,
-            checklistUrl: `${baseUrl}/odchody/${offboardingId}/vystupni-list`,
-            pdfBuffer,
-            pdfFilename: completionPdfFilename,
-            unresolvedItems: completionUnresolvedItems,
-            employeeNotified,
-          })
+          if (hrRecipients.length > 0) {
+            await sendExitChecklistCompletedEmail({
+              to: hrRecipients,
+              audience: "hr",
+              employeeName: data.employeeName,
+              employeePosition: completionEmployeePosition,
+              employeeDepartment: completionEmployeeDepartment,
+              employeeUnitName: completionEmployeeUnitName,
+              employmentEndDate: completionEmploymentEndDate,
+              completedByName: user.name ?? user.email ?? null,
+              checklistUrl: `${baseUrl}/odchody/${offboardingId}/vystupni-list`,
+              pdfBuffer,
+              pdfFilename: completionPdfFilename,
+              unresolvedItems: completionUnresolvedItems,
+              employeeNotified,
+            })
+          }
+
+          if (everyoneElseRecipients.length > 0) {
+            await sendExitChecklistCompletedEmail({
+              to: everyoneElseRecipients,
+              audience: "info",
+              employeeName: data.employeeName,
+              employeePosition: completionEmployeePosition,
+              employeeDepartment: completionEmployeeDepartment,
+              employeeUnitName: completionEmployeeUnitName,
+              employmentEndDate: completionEmploymentEndDate,
+              completedByName: user.name ?? user.email ?? null,
+              checklistUrl: `${baseUrl}/odchody/${offboardingId}/vystupni-list`,
+              pdfBuffer,
+              pdfFilename: completionPdfFilename,
+              unresolvedItems: completionUnresolvedItems,
+              employeeNotified,
+            })
+          }
 
           const completedAt = new Date().toISOString()
           const headerWithCompletedNotification: Prisma.InputJsonObject = {
@@ -1436,7 +1459,10 @@ export async function PUT(
             completedNotificationSentAt: completedAt,
             completedNotificationSentByName: user.name ?? user.email ?? null,
             completedNotificationSentByEmail: user.email ?? null,
-            completedNotificationSentTo: recipients.join(", "),
+            completedNotificationSentTo: [
+              ...hrRecipients,
+              ...everyoneElseRecipients,
+            ].join(", "),
           }
 
           const completedChecklist = await prisma.exitChecklist.update({
@@ -1482,9 +1508,8 @@ export async function PUT(
             to: unresolvedRecipients,
             employeeName: data.employeeName,
             employeePosition: updatedChecklist.offboarding.positionName ?? "",
-            employeeDepartment: [data.department, data.unitName]
-              .filter(Boolean)
-              .join(" – "),
+            employeeDepartment: data.department,
+            employeeUnitName: data.unitName,
             employmentEndDate: unresolvedEndDate
               ? new Date(unresolvedEndDate).toLocaleDateString("cs-CZ")
               : sanitizeText(data.employmentEndDate),

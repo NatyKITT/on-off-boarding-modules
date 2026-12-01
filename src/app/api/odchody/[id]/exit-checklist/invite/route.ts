@@ -506,7 +506,7 @@ export async function POST(
       cleanText(r.behalfLabel) &&
       !r.revokedAt
   )?.substituteForKey
-  const coSubstituteNames = inviteeOwnSubstituteForKey
+  const coSubstitutes = inviteeOwnSubstituteForKey
     ? existingRecipientsRaw
         .filter(
           (r) =>
@@ -515,7 +515,11 @@ export async function POST(
             cleanText(r.email).toLowerCase() !== inviteeEmail &&
             !r.revokedAt
         )
-        .map((r) => cleanText(r.name) || cleanText(r.email))
+        .map((r) => ({
+          name: cleanText(r.name) || cleanText(r.email),
+          position: cleanText(r.position) || null,
+          department: cleanText(r.department) || null,
+        }))
     : []
 
   try {
@@ -525,6 +529,7 @@ export async function POST(
         employeeName,
         employeePosition: offboarding.positionName ?? "",
         employeeDepartment: offboarding.department ?? "",
+        employeeUnitName: offboarding.unitName ?? "",
         employmentEndDate,
         signUrl,
       })
@@ -534,6 +539,7 @@ export async function POST(
         employeeName,
         employeePosition: offboarding.positionName ?? "",
         employeeDepartment: offboarding.department ?? "",
+        employeeUnitName: offboarding.unitName ?? "",
         employmentEndDate,
         signUrl,
         roleNote: resolveRoleNote(inviteeEmail),
@@ -585,6 +591,7 @@ export async function POST(
         employeeName,
         employeePosition: offboarding.positionName ?? "",
         employeeDepartment: offboarding.department ?? "",
+        employeeUnitName: offboarding.unitName ?? "",
         employmentEndDate,
         signUrl,
         obligations: resolveExitChecklistPendingItems({
@@ -597,8 +604,7 @@ export async function POST(
           rowKeys: primaryBehalf.rowKeys,
           ...commonPendingArgs,
         }),
-        coSubstituteNames:
-          coSubstituteNames.length > 0 ? coSubstituteNames : undefined,
+        coSubstitutes: coSubstitutes.length > 0 ? coSubstitutes : undefined,
         additionalBehalfEntries:
           restBehalf.length > 0
             ? restBehalf.map((entry) => ({

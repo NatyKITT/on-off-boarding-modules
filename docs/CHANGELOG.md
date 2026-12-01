@@ -2,6 +2,17 @@
 
 Historie významných změn v aplikaci On-Off-Boarding Modul. Nejnovější verze nahoře.
 
+## 0.18.7 – 2026-12-01
+
+### Opravy
+
+- **Pozvánka originálovi, který má zároveň pendingItems i nově přidané zástupce, už nevypisuje stejnou agendu dvakrát** – dřív appka v jednom e-mailu zobrazila stejný seznam "co zbývá podepsat" jednou pod "Vaše agenda" a znovu pod "Agenda, kterou mají zástupci ověřit a podepsat"; nově se vypíše jen jednou, nadpis zmíní, že se týká i zástupců.
+- **Dokončovací e-mail s finálním PDF je nově ve dvou verzích** – Personální oddělení dostává plnou verzi (tabulka s údaji o zaměstnanci, pak instrukce k předání zápočtového listu a zamčení výstupního listu, tlačítko/odkaz na otevření výstupního listu), všichni ostatní příjemci (vedoucí odboru a jeho zástup, odpovědná osoba za sekci C, mzdová účtárna, kontakty spisové služby) dostávají jen krátkou informační verzi bez těchto instrukcí a bez tlačítka/odkazu – to je úkol jen pro Personální oddělení.
+- **Oddělení a Odbor se napříč všemi e-maily výstupního listu zobrazují jako jeden spojený řádek** (např. "Oddělení a Odbor: Odd. vnitřní správy – Odbor služeb"), ne rozdělené na dva samostatné řádky ani smíchané do řádku Pozice.
+- **Poznámka o spoluzástupcích nově uvádí u každé další zastupující osoby i funkci a odbor**, ne jen jméno.
+- Několik formulací v e-mailech o zastoupení přeformulováno, aby zněly přirozeněji a správně skloňovaly jednotné/množné číslo ("K vaší agendě tohoto výstupního listu je/jsou navíc přiřazen(i)…", "I se zástupcem/zástupci zůstáváte hlavní odpovědnou osobou…", "Zastoupení za X je nastaveno i pro: Y" bez nutnosti rozlišovat rod).
+- **E-mail zaměstnanci o dokončení výstupního listu nově vždy pod tabulkou s jeho údaji uvede, že příloha obsahuje PDF vyplněného výstupního listu.**
+
 ## 0.18.6 – 2026-11-30
 
 ### Opravy

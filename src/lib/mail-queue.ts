@@ -328,6 +328,7 @@ function toExitSignatureReminderPayload(payload: QueuePayload) {
     employeeName: asStr(payload.employeeName) ?? "",
     employeePosition: asStr(payload.employeePosition) ?? "",
     employeeDepartment: asStr(payload.employeeDepartment) ?? "",
+    employeeUnitName: asStr(payload.employeeUnitName) ?? "",
     employmentEndDate: asStr(payload.employmentEndDate) ?? "",
     daysBeforeEnd: asNumber(payload.daysBeforeEnd) ?? 0,
     signUrl: asStr(payload.signUrl) ?? "",

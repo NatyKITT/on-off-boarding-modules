@@ -140,9 +140,8 @@ export async function POST(
     to,
     employeeName,
     employeePosition: offboarding.positionName ?? "",
-    employeeDepartment: [offboarding.department, offboarding.unitName]
-      .filter(Boolean)
-      .join(" – "),
+    employeeDepartment: offboarding.department,
+    employeeUnitName: offboarding.unitName,
     employmentEndDate,
     message,
     pdfBuffer,

@@ -63,6 +63,7 @@ export async function POST(
       titleAfter: true,
       positionName: true,
       department: true,
+      unitName: true,
       actualEnd: true,
       plannedEnd: true,
       exitChecklist: { select: { id: true, header: true } },
@@ -149,6 +150,7 @@ export async function POST(
       employeeName,
       employeePosition: offboarding.positionName,
       employeeDepartment: offboarding.department,
+      employeeUnitName: offboarding.unitName,
       employmentEndDate,
       reason: "CONFLICT_RESOLVED",
     })
