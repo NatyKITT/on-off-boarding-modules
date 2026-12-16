@@ -135,9 +135,6 @@ export async function PATCH(
   const nextHeaderRecord: Record<string, unknown> = { ...header }
   const changedParts: string[] = []
 
-  // Zaměstnanec (odcházející) smí podepsat jen svůj vlastní podpis v
-  // hlavičce – jeho e-mail se tu nesmí objevit u žádné jiné odpovědné
-  // osoby, jinak by si fakticky mohl vyplnit/podepsat něco dalšího.
   const unknownEmailStr = (value: unknown): string | undefined =>
     typeof value === "string" ? value : undefined
 
@@ -359,6 +356,17 @@ export async function PATCH(
     changedParts.push(
       `kontakty spisová služba: ${(spisovkaContacts as unknown as { email: string }[]).map((c) => c.email).join(", ")}`
     )
+  }
+
+  if (
+    "dismissedSignatoryDefaults" in body &&
+    Array.isArray(body.dismissedSignatoryDefaults)
+  ) {
+    const dismissedSignatoryDefaults = body.dismissedSignatoryDefaults.filter(
+      (key): key is string => typeof key === "string"
+    )
+    nextHeaderRecord.dismissedSignatoryDefaults = dismissedSignatoryDefaults
+    changedParts.push("odmítnuté výchozí návrhy agendy")
   }
 
   if (changedParts.length === 0) {

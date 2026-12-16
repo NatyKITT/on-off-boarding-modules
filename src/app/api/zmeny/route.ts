@@ -8,6 +8,7 @@ import {
 import { z, ZodError } from "zod"
 
 import { prisma } from "@/lib/db"
+import { findLatestManagerNoticeInfoBulk } from "@/lib/new-record-manager-watch"
 import { canReadEmployeeChanges, canWriteEmployeeChanges } from "@/lib/rbac"
 import { resolveSupervisorPositionByPersonalNumber } from "@/lib/supervisor-snapshot-sync"
 
@@ -280,17 +281,25 @@ export async function GET() {
       }
     }
 
+    const managerNoticeInfo =
+      await findLatestManagerNoticeInfoBulk("EMPLOYEE_CHANGE")
+
     const data = records.map((record) => {
       const personalNumber = normalizePersonalNumber(record.personalNumber)
+      const notice = managerNoticeInfo.get(record.id) ?? null
 
-      return serializeChange(record, {
-        onboardingMatchesCount:
-          onboardingCountByPersonalNumber.get(personalNumber) ?? 0,
-        onboardingCancelledMatchesCount:
-          onboardingCancelledCountByPersonalNumber.get(personalNumber) ?? 0,
-        offboardingMatchesCount:
-          offboardingCountByPersonalNumber.get(personalNumber) ?? 0,
-      })
+      return {
+        ...serializeChange(record, {
+          onboardingMatchesCount:
+            onboardingCountByPersonalNumber.get(personalNumber) ?? 0,
+          onboardingCancelledMatchesCount:
+            onboardingCancelledCountByPersonalNumber.get(personalNumber) ?? 0,
+          offboardingMatchesCount:
+            offboardingCountByPersonalNumber.get(personalNumber) ?? 0,
+        }),
+        managerNoticeSentAt: notice?.sentAt ?? null,
+        managerNoticeSentBy: notice?.sentBy ?? null,
+      }
     })
 
     return NextResponse.json({

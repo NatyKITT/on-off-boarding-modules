@@ -47,6 +47,10 @@ const chartConfig = {
     label: getEmployeeChangeTypeLabel("MATERNITY_LEAVE"),
     color: "#db2777",
   },
+  RETURN_FROM_MATERNITY_LEAVE: {
+    label: getEmployeeChangeTypeLabel("RETURN_FROM_MATERNITY_LEAVE"),
+    color: "#059669",
+  },
 } satisfies ChartConfig
 
 type Props = {
@@ -113,6 +117,12 @@ export function ChangesByTypeChart({ data, year }: Props) {
           dataKey="MATERNITY_LEAVE"
           stackId="changes"
           fill="var(--color-MATERNITY_LEAVE)"
+          cursor="pointer"
+        />
+        <Bar
+          dataKey="RETURN_FROM_MATERNITY_LEAVE"
+          stackId="changes"
+          fill="var(--color-RETURN_FROM_MATERNITY_LEAVE)"
           radius={[3, 3, 0, 0]}
           cursor="pointer"
         />

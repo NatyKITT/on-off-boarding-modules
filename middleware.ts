@@ -95,6 +95,10 @@ function isAuthorizedCronRequest(req: Request) {
   return authHeader === `Bearer ${secret}` || cronSecretHeader === secret
 }
 
+function isVersionedExternalApi(path: string) {
+  return path === "/api/1.0" || path.startsWith("/api/1.0/")
+}
+
 function isBasicPublicPath(path: string) {
   const publicPaths = [
     "/signin",
@@ -185,6 +189,10 @@ export default auth((req) => {
       return jsonError(401, "Unauthorized cron request.")
     }
 
+    return NextResponse.next()
+  }
+
+  if (isVersionedExternalApi(path)) {
     return NextResponse.next()
   }
 

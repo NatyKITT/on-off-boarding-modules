@@ -677,7 +677,10 @@ function cleanPositionName(value?: string | null, positionNum?: string | null) {
     .trim()
 }
 
-function buildHandoverSummary(handover?: HandoverAgendaData): HandoverBlock[] {
+function buildHandoverSummary(
+  handover?: HandoverAgendaData,
+  legacyShape?: boolean
+): HandoverBlock[] {
   if (!handover?.includeHandoverAgenda) return []
 
   const blocks: HandoverBlock[] = []
@@ -687,11 +690,43 @@ function buildHandoverSummary(handover?: HandoverAgendaData): HandoverBlock[] {
       type: "paragraph",
       segments: [
         {
-          text: "Předáno zaměstnancem do spisovny v e-spise nebo předáno na jiné funkční místo.",
+          text: legacyShape
+            ? "Předáno zaměstnancem do spisovny v e-spise nebo předáno na jiné funkční místo."
+            : "Předáno zaměstnancem do spisovny v e-spise.",
         },
       ],
       spacingAfter: 7,
     })
+  }
+
+  if (handover.option1b) {
+    const positionNumber = cleanText(handover.option1bTargetPositionNum)
+    const positionName = cleanPositionName(
+      handover.option1bTarget,
+      handover.option1bTargetPositionNum
+    )
+
+    const targetPosition = [positionNumber, positionName]
+      .filter(Boolean)
+      .join(" — ")
+
+    if (targetPosition) {
+      blocks.push({
+        type: "paragraph",
+        segments: [
+          { text: "Předáno na jiné funkční místo: " },
+          { text: targetPosition, bold: true },
+          { text: "." },
+        ],
+        spacingAfter: 7,
+      })
+    } else {
+      blocks.push({
+        type: "paragraph",
+        segments: [{ text: "Předáno na jiné funkční místo." }],
+        spacingAfter: 7,
+      })
+    }
   }
 
   if (handover.option2) {
@@ -709,7 +744,7 @@ function buildHandoverSummary(handover?: HandoverAgendaData): HandoverBlock[] {
       blocks.push({
         type: "paragraph",
         segments: [
-          { text: "OI-KITT6 předá dokumenty na jiné funkční místo: " },
+          { text: "KITT6 předá dokumenty na jiné funkční místo: " },
           { text: targetPosition, bold: true },
           { text: "." },
         ],
@@ -718,7 +753,7 @@ function buildHandoverSummary(handover?: HandoverAgendaData): HandoverBlock[] {
     } else {
       blocks.push({
         type: "paragraph",
-        segments: [{ text: "OI-KITT6 předá dokumenty na jiné funkční místo." }],
+        segments: [{ text: "KITT6 předá dokumenty na jiné funkční místo." }],
         spacingAfter: 7,
       })
     }
@@ -918,6 +953,7 @@ function drawHandoverSection({
   page,
   fonts,
   handover,
+  legacyShape,
   managerName,
   handoverManagerSignature,
   startY,
@@ -926,6 +962,7 @@ function drawHandoverSection({
   page: PDFPage
   fonts: FontSet
   handover?: HandoverAgendaData
+  legacyShape?: boolean
   managerName?: string | null
   handoverManagerSignature?: ExitChecklistSignatureValue | null
   startY: number
@@ -967,7 +1004,7 @@ function drawHandoverSection({
 
   y -= 7
 
-  const handoverBlocks = buildHandoverSummary(handover)
+  const handoverBlocks = buildHandoverSummary(handover, legacyShape)
 
   if (handoverBlocks.length > 0) {
     for (const block of handoverBlocks) {
@@ -1708,6 +1745,7 @@ export async function GET(
       managerName,
       handoverManagerSignature,
       signatureRecipients,
+      legacyShape,
     } = checklist
 
     drawBoldTextFitted(
@@ -1862,6 +1900,7 @@ export async function GET(
         page: extraPage,
         fonts,
         handover,
+        legacyShape,
         managerName,
         handoverManagerSignature,
         startY: 60,
@@ -1872,6 +1911,7 @@ export async function GET(
         page: bPage,
         fonts,
         handover,
+        legacyShape,
         managerName,
         handoverManagerSignature,
         startY: handoverStartY,

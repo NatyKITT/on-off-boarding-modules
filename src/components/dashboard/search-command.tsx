@@ -2,6 +2,7 @@
 
 import React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useNavigationGuardContext } from "@/contexts/navigation-guard-context"
 import {
   ArrowLeftRight,
   Loader2,
@@ -52,6 +53,7 @@ export function SearchCommand() {
   const router = useRouter()
   const pathname = usePathname()
   const sp = useSearchParams()
+  const navigationGuard = useNavigationGuardContext()
 
   const { results, loading } = useGlobalSearch(query)
 
@@ -170,7 +172,14 @@ export function SearchCommand() {
                         module: result.module,
                         label: result.label,
                       })
-                      runCommand(() => router.push(result.href))
+                      runCommand(() => {
+                        const action = () => router.push(result.href)
+                        if (navigationGuard) {
+                          navigationGuard.guardedNavigate(action)
+                        } else {
+                          action()
+                        }
+                      })
                     }}
                   >
                     <Icon className="mr-2 size-5 shrink-0 text-muted-foreground" />

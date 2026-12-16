@@ -243,6 +243,7 @@ enum EmployeeChangeType {
   NAME
   NAME_AND_POSITION
   MATERNITY_LEAVE
+  RETURN_FROM_MATERNITY_LEAVE
 }
 
 enum EmployeeChangeStatus {
@@ -290,8 +291,25 @@ model User {
   exitChecklistAssets  ExitChecklistAsset[]
   probationEvaluations ProbationEvaluation[] @relation("EvaluatedBy")
   mentoredOnboardings  EmployeeOnboarding[]  @relation("MentorRelation")
+  apiTokens            ApiToken[]
 
   @@map("users")
+}
+
+model ApiToken {
+  id          Int       @id @default(autoincrement())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label       String
+  tokenHash   String    @unique
+  tokenPrefix String
+  createdAt   DateTime  @default(now())
+  createdBy   String?
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  revokedBy   String?
+
+  @@index([userId])
 }
 
 model Account {
@@ -362,6 +380,11 @@ model EmployeeOnboarding {
   probationExtensionSummary String?          @db.Text
 
   positionType PositionType @default(REGULAR)
+  isOfficial   Boolean      @default(true)
+
+  onboardingInfoData   Json?
+  onboardingInfoSentAt DateTime?
+  onboardingInfoSentBy String?
 
   medicalExamJobTitle           String?
   medicalExamJobDescription     String?             @db.Text
@@ -379,6 +402,8 @@ model EmployeeOnboarding {
   medicalExamRequestGeneratedAt DateTime?
   medicalExamRequestSentAt      DateTime?
   medicalExamRequestSentBy      String?
+  medicalExamSignedByName       String?
+  medicalExamSignedAt           DateTime?
 
   documentsReadinessStatus OnboardingReadinessStatus @default(IN_PROGRESS)
   documentsReadyAt         DateTime?
@@ -424,7 +449,6 @@ model EmployeeOnboarding {
   documents                  EmploymentDocument[]
   probationEvaluationRequest ProbationEvaluationRequest?
   probationEvaluations       ProbationEvaluation[]
-  medicalExamSignedFiles     MedicalExamSignedFile[]
 
   @@index([plannedStart])
   @@index([actualStart])
@@ -1092,20 +1116,6 @@ model ProbationEvaluation {
   @@index([formType])
   @@index([status])
   @@index([evaluatedAt])
-}
-
-model MedicalExamSignedFile {
-  id           Int                @id @default(autoincrement())
-  onboardingId Int
-  onboarding   EmployeeOnboarding @relation(fields: [onboardingId], references: [id], onDelete: Cascade)
-
-  fileName String
-  fileData Bytes  @db.LongBlob
-
-  uploadedAt DateTime @default(now())
-  uploadedBy String?
-
-  @@index([onboardingId, uploadedAt])
 }
 
 model StatisticsSavedView {

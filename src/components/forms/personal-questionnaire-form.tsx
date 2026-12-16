@@ -133,11 +133,15 @@ function buildBaseDefaultValues(
     lastName: employeeMeta?.lastName ?? "",
     birthSurnameDiffers: undefined,
     birthSurname: "",
+    noTitleBefore: false,
     titleBefore: employeeMeta?.titleBefore ?? "",
+    noTitleAfter: false,
     titleAfter: employeeMeta?.titleAfter ?? "",
+    noAcademicDegrees: false,
     academicDegrees: "",
     maritalStatus: "SINGLE",
     birthDate: "",
+    noBirthNumber: false,
     birthNumber: "",
     birthPlace: "",
     birthDistrict: "",
@@ -211,14 +215,47 @@ export function PersonalQuestionnaireForm(
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
+  const legacyInitialData = props.initialData as
+    | Partial<PersonalQuestionnaireSchema>
+    | undefined
+  const hasExistingDocumentData = Boolean(
+    legacyInitialData &&
+      typeof legacyInitialData === "object" &&
+      Object.keys(legacyInitialData).length > 0
+  )
+  const predatesTitleFields =
+    hasExistingDocumentData &&
+    legacyInitialData?.noTitleBefore === undefined &&
+    legacyInitialData?.noTitleAfter === undefined &&
+    legacyInitialData?.noAcademicDegrees === undefined
+
+  const legacyTitleDefaults = predatesTitleFields
+    ? {
+        noTitleBefore: !(
+          legacyInitialData?.titleBefore || props.employeeMeta?.titleBefore
+        ),
+        noTitleAfter: !(
+          legacyInitialData?.titleAfter || props.employeeMeta?.titleAfter
+        ),
+        noAcademicDegrees: !legacyInitialData?.academicDegrees,
+      }
+    : {}
+
+  const predatesBirthNumberField =
+    hasExistingDocumentData && legacyInitialData?.noBirthNumber === undefined
+
+  const legacyBirthNumberDefaults = predatesBirthNumberField
+    ? { noBirthNumber: !legacyInitialData?.birthNumber }
+    : {}
+
   const form = useForm<PersonalQuestionnaireSchema>({
     mode: "onChange",
     resolver: zodResolver(personalQuestionnaireSchema),
     defaultValues: {
       ...buildBaseDefaultValues(props.employeeMeta),
-      ...(props.initialData as
-        | Partial<PersonalQuestionnaireSchema>
-        | undefined),
+      ...legacyTitleDefaults,
+      ...legacyBirthNumberDefaults,
+      ...legacyInitialData,
     },
   })
 
@@ -268,6 +305,10 @@ export function PersonalQuestionnaireForm(
   const birthSurnameDiffers = watch("birthSurnameDiffers") as
     | boolean
     | undefined
+  const noTitleBefore = watch("noTitleBefore") as boolean | undefined
+  const noTitleAfter = watch("noTitleAfter") as boolean | undefined
+  const noAcademicDegrees = watch("noAcademicDegrees") as boolean | undefined
+  const noBirthNumber = watch("noBirthNumber") as boolean | undefined
   const citizenship = watch("citizenship")
   const isForeignCitizenship = Boolean(
     citizenship && citizenship !== CZECH_CITIZENSHIP_VALUE
@@ -540,20 +581,107 @@ export function PersonalQuestionnaireForm(
 
           <div className="grid gap-3 pt-2 md:grid-cols-2">
             <div className="space-y-1">
-              <Label>Titul před jménem</Label>
-              <Input {...register("titleBefore")} disabled={isFormDisabled} />
+              <Label>
+                Titul před jménem{" "}
+                {!noTitleBefore && <span className="text-destructive">*</span>}
+              </Label>
+              <Input
+                {...register("titleBefore")}
+                disabled={isFormDisabled || noTitleBefore === true}
+              />
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="pq-no-title-before"
+                  checked={noTitleBefore === true}
+                  disabled={isFormDisabled}
+                  onCheckedChange={(checked) =>
+                    setValue("noTitleBefore", checked === true, {
+                      shouldValidate: true,
+                    })
+                  }
+                />
+                <Label
+                  htmlFor="pq-no-title-before"
+                  className="cursor-pointer font-normal"
+                >
+                  Nemám titul před jménem
+                </Label>
+              </div>
+              {errors.titleBefore && (
+                <p className="text-xs text-destructive">
+                  {errors.titleBefore.message as string}
+                </p>
+              )}
             </div>
             <div className="space-y-1">
-              <Label>Titul za jménem</Label>
-              <Input {...register("titleAfter")} disabled={isFormDisabled} />
-            </div>
-            <div className="space-y-1 md:col-span-2">
-              <Label>Vědecká hodnost</Label>
+              <Label>
+                Titul za jménem{" "}
+                {!noTitleAfter && <span className="text-destructive">*</span>}
+              </Label>
               <Input
-                {...register("academicDegrees")}
-                disabled={isFormDisabled}
+                {...register("titleAfter")}
+                disabled={isFormDisabled || noTitleAfter === true}
               />
+              <div className="flex items-center gap-2 pt-1">
+                <Checkbox
+                  id="pq-no-title-after"
+                  checked={noTitleAfter === true}
+                  disabled={isFormDisabled}
+                  onCheckedChange={(checked) =>
+                    setValue("noTitleAfter", checked === true, {
+                      shouldValidate: true,
+                    })
+                  }
+                />
+                <Label
+                  htmlFor="pq-no-title-after"
+                  className="cursor-pointer font-normal"
+                >
+                  Nemám titul za jménem
+                </Label>
+              </div>
+              {errors.titleAfter && (
+                <p className="text-xs text-destructive">
+                  {errors.titleAfter.message as string}
+                </p>
+              )}
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label>
+              Vědecká hodnost{" "}
+              {!noAcademicDegrees && (
+                <span className="text-destructive">*</span>
+              )}
+            </Label>
+            <Input
+              {...register("academicDegrees")}
+              disabled={isFormDisabled || noAcademicDegrees === true}
+            />
+            <div className="flex items-center gap-2 pt-1">
+              <Checkbox
+                id="pq-no-academic-degrees"
+                checked={noAcademicDegrees === true}
+                disabled={isFormDisabled}
+                onCheckedChange={(checked) =>
+                  setValue("noAcademicDegrees", checked === true, {
+                    shouldValidate: true,
+                  })
+                }
+              />
+              <Label
+                htmlFor="pq-no-academic-degrees"
+                className="cursor-pointer font-normal"
+              >
+                Nemám vědeckou hodnost
+              </Label>
+            </div>
+            {errors.academicDegrees && (
+              <p className="text-xs text-destructive">
+                {errors.academicDegrees.message as string}
+              </p>
+            )}
           </div>
 
           <div className="my-3 space-y-3 border-y py-4">
@@ -610,31 +738,59 @@ export function PersonalQuestionnaireForm(
             )}
           </div>
 
-          <div className="grid gap-3 pt-2 md:grid-cols-2">
-            <div className="space-y-1">
-              <Label>
-                Den, měsíc a rok narození{" "}
-                <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                type="date"
-                {...register("birthDate")}
-                disabled={isFormDisabled}
-              />
-              {errors.birthDate && (
-                <p className="text-xs text-destructive">
-                  {errors.birthDate.message as string}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1">
-              <Label>Rodné číslo</Label>
-              <Input {...register("birthNumber")} disabled={isFormDisabled} />
-              <p className="text-xs text-muted-foreground">
-                Pokud nemáte rodné číslo (např. jste cizinec/cizinka), ponechte
-                pole prázdné.
+          <div className="space-y-1 pt-2">
+            <Label>
+              Den, měsíc a rok narození{" "}
+              <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              type="date"
+              {...register("birthDate")}
+              disabled={isFormDisabled}
+            />
+            {errors.birthDate && (
+              <p className="text-xs text-destructive">
+                {errors.birthDate.message as string}
               </p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <Label>
+              Rodné číslo{" "}
+              {!noBirthNumber && <span className="text-destructive">*</span>}
+            </Label>
+            <Input
+              {...register("birthNumber")}
+              placeholder="např. 900101/1234"
+              disabled={isFormDisabled || noBirthNumber === true}
+            />
+            {errors.birthNumber && (
+              <p className="text-xs text-destructive">
+                {errors.birthNumber.message as string}
+              </p>
+            )}
+            <div className="flex items-center gap-2 pt-1">
+              <Checkbox
+                id="pq-no-birth-number"
+                checked={noBirthNumber === true}
+                disabled={isFormDisabled}
+                onCheckedChange={(checked) =>
+                  setValue("noBirthNumber", checked === true, {
+                    shouldValidate: true,
+                  })
+                }
+              />
+              <Label
+                htmlFor="pq-no-birth-number"
+                className="cursor-pointer font-normal"
+              >
+                Nemám přidělené české rodné číslo
+              </Label>
             </div>
+          </div>
+
+          <div className="grid gap-3 pt-2 md:grid-cols-2">
             <div className="space-y-1">
               <Label>
                 Místo narození <span className="text-destructive">*</span>
@@ -1946,7 +2102,7 @@ export function PersonalQuestionnaireForm(
               field: "finalReadAndUnderstood" as const,
               value: finalReadAndUnderstood,
               label:
-                "Prohlašuji, že jsem nic nezamlčel(a) a všechny mnou uvedené údaje jsou pravdivé.",
+                "Prohlašuji, že nic nezamlčuji a všechny mnou uvedené údaje jsou pravdivé.",
             },
             {
               id: "final-behaviour",

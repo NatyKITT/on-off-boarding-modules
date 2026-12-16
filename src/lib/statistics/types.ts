@@ -66,6 +66,7 @@ export type ChangesByTypeMonthPoint = {
   NAME: number
   NAME_AND_POSITION: number
   MATERNITY_LEAVE: number
+  RETURN_FROM_MATERNITY_LEAVE: number
 }
 
 export type ProcessHealth = {

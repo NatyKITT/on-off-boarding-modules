@@ -23,7 +23,7 @@ export type ManagerNotifyPromptReason =
   | "RECORD_RESTORED"
 
 export type ManagerNotifyPrompt = {
-  kind: "ONBOARDING" | "OFFBOARDING"
+  kind: "ONBOARDING" | "OFFBOARDING" | "EMPLOYEE_CHANGE"
   recordId: number
   reason: ManagerNotifyPromptReason
   changedFields?: string[]
@@ -78,7 +78,9 @@ export function ManagerNotifyDialog({
   const endpoint =
     prompt.kind === "ONBOARDING"
       ? `/api/nastupy/${prompt.recordId}/notify-manager-change`
-      : `/api/odchody/${prompt.recordId}/notify-manager-change`
+      : prompt.kind === "OFFBOARDING"
+        ? `/api/odchody/${prompt.recordId}/notify-manager-change`
+        : `/api/zmeny/${prompt.recordId}/notify-manager-change`
 
   async function handleConfirm() {
     try {

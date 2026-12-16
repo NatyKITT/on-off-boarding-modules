@@ -19,7 +19,7 @@ import {
 import { Button } from "@/components/ui/button"
 
 type ManagerSendNoticeDialogProps = {
-  kind: "ONBOARDING" | "OFFBOARDING"
+  kind: "ONBOARDING" | "OFFBOARDING" | "EMPLOYEE_CHANGE"
   recordId: number
   employeeName: string
   hasManager: boolean
@@ -48,7 +48,9 @@ export function ManagerSendNoticeDialog({
   const endpoint =
     kind === "ONBOARDING"
       ? `/api/nastupy/${recordId}/notify-manager`
-      : `/api/odchody/${recordId}/notify-manager`
+      : kind === "OFFBOARDING"
+        ? `/api/odchody/${recordId}/notify-manager`
+        : `/api/zmeny/${recordId}/notify-manager`
 
   async function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen)

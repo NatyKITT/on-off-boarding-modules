@@ -10,7 +10,7 @@ Crony se nespouští automaticky jen tím, že je kód v GitHubu. Musí je volat
 
 Základní tok:
 
-1. Cron `probation-notifications` projde nástupní dokumenty a hlídá jak vypršení odkazů k jejich vyplnění, tak (7 dní po založení záznamu, pak opakovaně po 3 dnech) dokumenty a žádost o pracovnělékařskou prohlídku, které ještě vůbec nebyly odeslány (pokud u jednoho nástupu platí obě upozornění zároveň, spojí se do jednoho e-mailu). Dál (taky opakovaně po 3 dnech) hlídá, zda po plánovaném dni nástupu někdo potvrdil skutečný nástup, a zda jsou nástupní dokumenty i žádost o lékařskou prohlídku hotové na 100 % a HR to ještě neoznačila jako hotové/zamčené. Zároveň hlídá u nástupů chybějícího vedoucího odboru / informuje vedoucího o novém nástupu (viz níže).
+1. Cron `probation-notifications` projde nástupní dokumenty a hlídá jak vypršení odkazů k jejich vyplnění, tak (7 dní po založení záznamu, pak opakovaně po 3 dnech) dokumenty, žádost o pracovnělékařskou prohlídku i nástupní informace, které ještě vůbec nebyly odeslány (pokud u jednoho nástupu platí víc těchto upozornění zároveň, spojí se do jednoho e-mailu). Stejně se hlídá i dokument, který byl **resetován** (tlačítkem „Resetovat" vrácen do stavu konceptu) a znovu nebyl odeslán – reset dokument vrátí i do stavu „nezasláno" (`sentAt`/`sentBy` se při resetu vynulují a `expiresAt` se nastaví na nové 14denní okno, stejně jako u tlačítka „Nový odkaz"), takže na něj cron upozorní úplně stejně, jako kdyby nebyl odeslán nikdy. Dál (taky opakovaně po 3 dnech) hlídá, zda po plánovaném dni nástupu někdo potvrdil skutečný nástup, a zda jsou nástupní dokumenty, žádost o lékařskou prohlídku i nástupní informace hotové na 100 % a HR to ještě neoznačila jako hotové/zamčené. Zároveň hlídá u nástupů i zaměstnaneckých změn (zmeny) chybějícího vedoucího odboru / informuje vedoucího o novém nástupu resp. nové zaměstnanecké změně (viz níže).
 2. Cron `offboarding-notifications` projde **plánované** odchody (dosud bez potvrzeného skutečného konce). Dřív než se poprvé odešlou pozvánky k podpisu, zkontroluje, že HR má vyplněného vedoucího odboru a rozhodnutý střet zájmů. Po odeslání pozvánek posílá cílené připomínky konkrétním lidem ze skupiny naposledy uložené v okně „Osoby k podpisu", kteří ještě nepodepsali, a na stejné dny i souhrnný report pro HR. Od plánovaného konce navíc opakovaně po 3 dnech upozorňuje HR, pokud nikdo v appce nepotvrdil, že k odchodu skutečně došlo (stejná situace se zároveň ukazuje jako banner v přehledu Odchodů), a stejně opakovaně po 3 dnech připomíná, pokud je výstupní list 100 % hotový, ale ještě není uzamčený. Zároveň hlídá u odchodů chybějícího vedoucího odboru / informuje vedoucího o novém odchodu (viz níže).
 3. Podle pravidel oba vytvoří e-mailové úlohy v `MailQueue`.
 4. Cron `mail-worker` zpracuje čekající položky z `MailQueue`.
@@ -37,12 +37,32 @@ upozorní HR – tyto dvě připomínky počítají jen u dokumentů, které už
 byly opravdu odeslané. Navíc **7 dní po založení záznamu nástupu**
 (ne podle plánovaného data nástupu – je to schválně opačně než
 u výstupního listu, kde se čeká až do posledního měsíce před koncem)
-upozorní HR i na dokumenty, které ještě vůbec nebyly zaměstnanci
-odeslané, a stejně tak na nástupy, kde je vyplněný osobní dotazník,
-ale ještě nebyla odeslána žádost o pracovnělékařskou prohlídku; pokud
-se do 3 dnů nic nevyřeší, připomínka se **opakuje každé 3 dny**. Pokud
-u jednoho nástupu platí obě upozornění zároveň (dokumenty i žádost),
-pošle se jeden společný e-mail místo dvou.
+upozorní HR na všechny tři okruhy, které HR/personalistka má zaměstnanci
+poslat, pokud ještě vůbec nebyly odeslané:
+
+- nástupní dokumenty (čestné prohlášení, osobní dotazník, mzdový dotazník),
+- žádost o pracovnělékařskou prohlídku (jen pokud je už vyplněný osobní
+  dotazník),
+- nástupní informace (e-mail s praktickými informacemi k nástupu).
+
+Pokud u jednoho nástupu platí víc těchto upozornění zároveň, pošle se
+jeden společný e-mail místo víc samostatných. Pokud se do 3 dnů nic
+nevyřeší, připomínka se **opakuje každé 3 dny**.
+
+Stejně se hlídá i situace, kdy byl některý z nástupních dokumentů
+(čestné prohlášení, osobní dotazník, mzdový dotazník) tlačítkem
+„Resetovat" vrácen do stavu konceptu a od té doby nebyl zaměstnanci
+odeslán znovu – reset dokument zároveň vynuluje `sentAt`/`sentBy` a
+nastaví `expiresAt` na nové 14denní okno (stejně jako „Nový odkaz"),
+takže ho cron pozná jako „nezasláno" úplně stejně, jako
+kdyby nebyl odeslán vůbec poprvé, a zařadí ho do stejné připomínky HR.
+Žádost o pracovnělékařskou prohlídku ani nástupní informace žádné
+tlačítko „Resetovat" nemají (jen samostatné úpravy obsahu), takže se
+jich tato konkrétní situace netýká – u žádosti o lékařskou prohlídku
+navíc platí, že úprava obsahu už jednou podepsané žádosti automaticky
+zruší elektronický podpis (žádost je nutné podepsat znovu), ale
+samotné `medicalExamRequestSentAt` (že byla aspoň jednou odeslána
+zaměstnanci) se tím nemění.
 
 Dál hlídá dvě nové situace, obě opakovaně po 3 dnech, dokud se
 nevyřeší, a případně víc záznamů dohromady v jednom e-mailu:
@@ -50,9 +70,9 @@ nevyřeší, a případně víc záznamů dohromady v jednom e-mailu:
 - **jakmile nastal plánovaný den nástupu a nikdo v appce nepotvrdil,
   že člověk skutečně nastoupil** (`actualStart` prázdné), upozorní HR,
   ať to zkontroluje,
-- **jakmile jsou u nástupu nástupní dokumenty i žádost o
-  pracovnělékařskou prohlídku kompletně hotové na 100 %**
-  (`documentsReadinessStatus` automaticky přepnuté na `READY`), ale HR
+- **jakmile jsou u nástupu nástupní dokumenty, žádost o
+  pracovnělékařskou prohlídku i nástupní informace kompletně hotové na
+  100 %** (`documentsReadinessStatus` automaticky přepnuté na `READY`), ale HR
   to ještě neoznačila jako hotové a nezamkla (viz kapitola 2.1 plné
   verze a sekce o uzamčení níže), připomene jí to – bez ohledu na to,
   jestli nástup mezitím přešel na skutečný.
@@ -60,19 +80,38 @@ nevyřeší, a případně víc záznamů dohromady v jednom e-mailu:
 Důležité: na rozdíl od dřívějšího chování posílá e-maily přímo, ne
 přes `MailQueue`.
 
-Dále endpoint hlídá u nástupů **založených ode dne prvního nasazení této
-automatiky** (přesná hranice se vypočítá jako začátek měsíce prvního
-skutečného běhu a uloží se do `SystemSettings`, aby se neposouvala při
-dalších bězích a aby se netýkala starších, dříve založených nástupů):
-pokud u nástupu chybí vyplněný vedoucí odboru, posílá o tom denně
+Dále endpoint hlídá u nástupů, odchodů i zaměstnaneckých změn (zmeny)
+**založených ode dne prvního nasazení této automatiky** (přesná hranice se
+vypočítá jako začátek měsíce prvního skutečného běhu a uloží se do
+`SystemSettings` pod klíčem `newRecordManagerWatchSince`, aby se
+neposouvala při dalších bězích a aby se netýkala starších, dříve
+založených záznamů), implementace `@/lib/new-record-manager-watch.ts`:
+pokud u záznamu chybí vyplněný vedoucí odboru, posílá o tom denně
 opakovanou upomínku HR (`HR_EMAILS`), dokud vedoucí není doplněn; pokud
 vedoucí už vyplněný je, pošle mu (jednorázově) informační e-mail, že byl
-zaevidován nový předpokládaný nástup, u kterého je uveden jako vedoucí
-odboru, s odkazem na záznam v appce a instrukcí k přihlášení (firemní
-Google účet @praha6.cz/@kitt6.cz, čtecí READONLY přístup; pokud se
-nedostane, kontakt na administrátora appky nebo na Personální oddělení).
-Obě upozornění jedou přes `MailQueue` (typy `NOTICE_WARNING` a
-`NEW_RECORD_MANAGER_NOTICE`).
+zaevidován nový předpokládaný nástup/odchod/záznam zaměstnanecké změny, u
+kterého je uveden jako vedoucí odboru, s odkazem přímo na daný záznam v
+appce (vždy ve tvaru `/nastupy?highlight={id}`, `/odchody?highlight={id}`
+resp. `/zmeny?highlight={id}` – appka samotné `[id]` stránky navenek
+nepoužívá) a krátkou poznámkou, že pokud by potřeboval víc informací, může
+se přihlásit do appky firemním Google účtem (@praha6.cz/@kitt6.cz); e-mail
+záměrně neříká, jakou roli/přístup v appce má. Obě upozornění jedou přes
+`MailQueue` (typy `NOTICE_WARNING` a `NEW_RECORD_MANAGER_NOTICE`).
+
+Na stejnou dvojici e-mailů navazuje druhý, už ne cronem řízený mechanismus:
+pokud se u záznamu, ke kterému už byl vedoucímu odeslán informační e-mail
+výše, později něco relevantního změní (jméno, pozice, odbor/oddělení,
+plánovaný nástup/odchod/účinnost změny, nebo přímo vedoucí odboru), nebo je
+záznam smazán/obnoven, appka po uložení nabídne uživateli (HR/ADMIN/IT)
+dialog, jestli chce o tom vedoucího informovat e-mailem. Po potvrzení se
+e-mail pošle přes `POST /api/nastupy/[id]/notify-manager-change`,
+`/api/odchody/[id]/notify-manager-change` resp.
+`/api/zmeny/[id]/notify-manager-change` (`performManagerChangeNotification`
+ve stejném souboru) – zase přes `MailQueue`, typ `NEW_RECORD_MANAGER_NOTICE`
+s `reason` podle situace (`FIELDS_CHANGED`, `MANAGER_CHANGED`,
+`RECORD_DELETED`, `RECORD_RESTORED`). Nejde o automatickou cronovou
+upomínku, ale o jednorázovou akci na vyžádání – pokud uživatel dialog
+zavře bez potvrzení, e-mail se nepošle a nic se neopakuje.
 
 ### Stav připravenosti nástupních dokumentů (`documentsReadinessStatus`)
 
@@ -81,10 +120,11 @@ pole `documentsReadinessStatus` (enum `IN_PROGRESS` / `READY` /
 `LOCKED`), které appka sama přepočítává (`recomputeOnboardingReadiness`
 v `@/lib/onboarding-readiness`) po každé události, co může stav
 ovlivnit (vyplnění dokumentu, odeslání žádosti o lékařskou prohlídku,
-reset dokumentu, odemčení). Na `READY` se přepne, až jsou hotové
-všechny 3 nástupní dokumenty i odeslaná žádost o pracovnělékařskou
-prohlídku – to je přesně jediný a jednoznačný signál "připraveno k
-přečtení", myšlený jako podklad pro budoucí napojení Systemizace nebo
+odeslání nástupních informací, reset dokumentu, odemčení). Na `READY`
+se přepne, až jsou hotové všechny 3 nástupní dokumenty, odeslaná žádost
+o pracovnělékařskou prohlídku i odeslané nástupní informace – to je
+přesně jediný a jednoznačný signál "připraveno k přečtení", myšlený
+jako podklad pro budoucí napojení Systemizace nebo
 jiného API. Z `READY` do `LOCKED` přepíná výhradně HR/ADMIN ručně
 tlačítkem v okně Dokumenty (`POST /api/nastupy/[id]/documents-lock`),
 zapíše se `documentsLockedAt`/`documentsLockedBy`; dokud je záznam
@@ -424,6 +464,6 @@ Před spuštěním cronů v novém prostředí ověřit:
 - databáze má správnou `DATABASE_URL`,
 - migrace jsou nasazené,
 - endpointy lze ručně zavolat přes curl,
-- `probation-notifications` posílá připomínky k dokumentům i k žádosti o lékařskou prohlídku (vypršení i nezaslané) přímo (ne přes `MailQueue`),
+- `probation-notifications` posílá připomínky k dokumentům, k žádosti o lékařskou prohlídku i k nástupním informacím (vypršení i nezaslané, včetně resetovaných a znovu neodeslaných dokumentů) přímo (ne přes `MailQueue`),
 - `offboarding-notifications` vytváří úlohy do `MailQueue`,
 - `mail-worker` dokáže úlohy z `MailQueue` odeslat.

@@ -69,6 +69,8 @@ export async function PATCH(_req: NextRequest, { params }: Params) {
     )
   }
 
+  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
+
   const updated = await prisma.employmentDocument.update({
     where: { id },
     data: {
@@ -76,6 +78,9 @@ export async function PATCH(_req: NextRequest, { params }: Params) {
       status: DocumentStatus.DRAFT,
       completedAt: null,
       fileUrl: null,
+      sentAt: null,
+      sentBy: null,
+      expiresAt,
     },
     select: {
       id: true,

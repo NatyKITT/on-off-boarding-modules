@@ -12,6 +12,7 @@ import type {
   ExitChecklistHrEditMarker,
   ExitChecklistItem,
   ExitChecklistResponsiblePerson,
+  ExitChecklistRowKey,
   ExitChecklistSignatureRecipient,
   ExitChecklistSignatures,
   ExitChecklistSignatureValue,
@@ -225,8 +226,9 @@ export function handoverSummaryLabel(value: unknown): string {
 
   const parts: string[] = []
 
-  if (h.option1) parts.push("předáno do spisovny / na jiné funkční místo")
-  if (h.option2) parts.push("OI-KITT6 předá dokumenty na jiné funkční místo")
+  if (h.option1) parts.push("předáno do spisovny v e-spise")
+  if (h.option1b) parts.push("předáno na jiné funkční místo")
+  if (h.option2) parts.push("KITT6 předá dokumenty na jiné funkční místo")
   if (h.option3) parts.push("zůstává na neobsazeném funkčním místě")
 
   return parts.length > 0 ? parts.join("; ") : "nevyplněna"
@@ -646,6 +648,11 @@ export function sanitizeHandoverForJson(
       includeHandoverAgenda: false,
       option1: false,
       option1Note: "",
+      option1b: false,
+      option1bTarget: "",
+      option1bTargetPositionNum: "",
+      option1bTargetDepartment: "",
+      option1bTargetUnitName: "",
       option2: false,
       option2Target: "",
       option2TargetPositionNum: "",
@@ -660,10 +667,22 @@ export function sanitizeHandoverForJson(
   }
 
   const option1 = Boolean(raw.option1)
+  const option1b = Boolean(raw.option1b)
   const option2 = Boolean(raw.option2)
   const option3 = Boolean(raw.option3)
 
   const option1Note = option1 ? sanitizeText(raw.option1Note) : ""
+
+  const option1bTarget = option1b ? sanitizeText(raw.option1bTarget) : ""
+  const option1bTargetPositionNum = option1b
+    ? sanitizeText(raw.option1bTargetPositionNum)
+    : ""
+  const option1bTargetDepartment = option1b
+    ? sanitizeText(raw.option1bTargetDepartment)
+    : ""
+  const option1bTargetUnitName = option1b
+    ? sanitizeText(raw.option1bTargetUnitName)
+    : ""
 
   const option2Target = option2 ? sanitizeText(raw.option2Target) : ""
   const option2TargetPositionNum = option2
@@ -689,6 +708,11 @@ export function sanitizeHandoverForJson(
     includeHandoverAgenda: true,
     option1,
     option1Note,
+    option1b,
+    option1bTarget,
+    option1bTargetPositionNum,
+    option1bTargetDepartment,
+    option1bTargetUnitName,
     option2,
     option2Target,
     option2TargetPositionNum,
@@ -719,6 +743,11 @@ export function sanitizeHandoverForResponse(
       includeHandoverAgenda: false,
       option1: false,
       option1Note: "",
+      option1b: false,
+      option1bTarget: "",
+      option1bTargetPositionNum: "",
+      option1bTargetDepartment: "",
+      option1bTargetUnitName: "",
       option2: false,
       option2Target: "",
       option2TargetPositionNum: "",
@@ -733,6 +762,7 @@ export function sanitizeHandoverForResponse(
   }
 
   const option1 = Boolean(raw.option1)
+  const option1b = Boolean(raw.option1b)
   const option2 = Boolean(raw.option2)
   const option3 = Boolean(raw.option3)
 
@@ -744,6 +774,17 @@ export function sanitizeHandoverForResponse(
     includeHandoverAgenda: true,
     option1,
     option1Note: option1 ? sanitizeText(raw.option1Note) : "",
+    option1b,
+    option1bTarget: option1b ? sanitizeText(raw.option1bTarget) : "",
+    option1bTargetPositionNum: option1b
+      ? sanitizeText(raw.option1bTargetPositionNum)
+      : "",
+    option1bTargetDepartment: option1b
+      ? sanitizeText(raw.option1bTargetDepartment)
+      : "",
+    option1bTargetUnitName: option1b
+      ? sanitizeText(raw.option1bTargetUnitName)
+      : "",
     option2,
     option2Target: option2 ? sanitizeText(raw.option2Target) : "",
     option2TargetPositionNum: option2
@@ -1005,15 +1046,14 @@ export function sanitizeResponsiblePersonForResponse(
   value: unknown,
   fallback: ExitChecklistResponsiblePerson
 ): ExitChecklistResponsiblePerson {
-  const raw = getRecord(value)
-  const email = sanitizeText(raw.email)
-  if (!email) return fallback
+  if (value === undefined) return fallback
 
+  const raw = getRecord(value)
   return {
-    name: sanitizeText(raw.name) || fallback.name,
-    position: sanitizeText(raw.position) || fallback.position,
-    department: sanitizeText(raw.department) || fallback.department,
-    email: normalizeEmail(email),
+    name: sanitizeText(raw.name),
+    position: sanitizeText(raw.position),
+    department: sanitizeText(raw.department),
+    email: normalizeEmail(sanitizeText(raw.email)),
   }
 }
 
@@ -1165,14 +1205,6 @@ export function resolveExitChecklistPendingItems(args: {
   const result: string[] = []
   const ignoreSigned = args.ignoreSignedStatus ?? false
 
-  if (args.isEmployee && (ignoreSigned || !args.employeeSignedAt)) {
-    result.push("Podpis zaměstnance v hlavičce formuláře")
-  }
-
-  if (args.isManager && (ignoreSigned || !args.managerSignedAt)) {
-    result.push("Podpis vedoucího odboru v hlavičce formuláře")
-  }
-
   if (args.isManager) {
     const handoverProtocolItem = args.items.find(
       (candidate) => candidate.key === "handoverProtocol"
@@ -1194,20 +1226,64 @@ export function resolveExitChecklistPendingItems(args: {
   })
 
   if (
-    (args.isSectionC || (args.isManager && !args.sectionCDiverged)) &&
-    (ignoreSigned || !args.handoverManagerSignedAt)
-  ) {
-    result.push("Sekce C – vyplnění způsobu předání agendy a podpis")
-  }
-
-  if (
     args.isSectionB &&
     (ignoreSigned || !args.assetsComplete || !args.issuerSignedAt)
   ) {
     result.push("Sekce B – vyplnění a podpis vyrovnání majetku")
   }
 
+  if (
+    (args.isSectionC || (args.isManager && !args.sectionCDiverged)) &&
+    (ignoreSigned || !args.handoverManagerSignedAt)
+  ) {
+    result.push("Sekce C – vyplnění způsobu předání agendy a podpis")
+  }
+
+  if (args.isEmployee && (ignoreSigned || !args.employeeSignedAt)) {
+    result.push("Podpis zaměstnance v patičce formuláře")
+  }
+
+  if (args.isManager && (ignoreSigned || !args.managerSignedAt)) {
+    result.push("Podpis vedoucího odboru v patičce formuláře")
+  }
+
   return result
+}
+
+const ROWS_ADDED_IN_EXIT_CHECKLIST_SHAPE_V2 = new Set<ExitChecklistRowKey>([
+  "espisRokos",
+])
+
+export function isRowAddedAfterLegacyShape(key: ExitChecklistRowKey): boolean {
+  return ROWS_ADDED_IN_EXIT_CHECKLIST_SHAPE_V2.has(key)
+}
+
+export function isLegacyExitChecklistShape(
+  items: Array<{ signedAt: Date | string | null }>,
+  header: Record<string, unknown>
+): boolean {
+  const signatures = getRecord(header.signatures)
+  const employeeSignature = getRecord(signatures.employee)
+  const managerSignature = getRecord(signatures.manager)
+  const issuerSignature = getRecord(signatures.issuer)
+  const handoverManagerSignature = getRecord(header.handoverManagerSignature)
+
+  const anySigned =
+    items.some((item) => Boolean(item.signedAt)) ||
+    Boolean(employeeSignature.signedAt) ||
+    Boolean(managerSignature.signedAt) ||
+    Boolean(issuerSignature.signedAt) ||
+    Boolean(handoverManagerSignature.signedAt)
+
+  const recipients = Array.isArray(header.signatureRecipients)
+    ? (header.signatureRecipients as Array<Record<string, unknown>>)
+    : []
+
+  const anySent =
+    Boolean(header.signatureRecipientsSentAt) ||
+    recipients.some((recipient) => Boolean(recipient.invitedAt))
+
+  return anySigned || anySent
 }
 
 export function mapToExitChecklistData(
@@ -1262,6 +1338,49 @@ export function mapToExitChecklistData(
         sanitizeText(additional?.resolvedByEmail) || null,
     }
   })
+
+  const retiredItemsWithHistory: ExitChecklistItem[] = checklist.items
+    .filter(
+      (dbItem) =>
+        !EXIT_CHECKLIST_ROWS.some((row) => row.key === dbItem.key) &&
+        (dbItem.signedAt ||
+          dbItem.note ||
+          dbItem.resolution !== "NOT_APPLICABLE")
+    )
+    .map((dbItem) => {
+      const additional = itemAdditionalNotes[dbItem.key] ?? null
+
+      let resolved: "YES" | "NO" | null = null
+      if (dbItem.resolution === ChecklistResolution.YES) resolved = "YES"
+      else if (dbItem.resolution === ChecklistResolution.NO) resolved = "NO"
+
+      return {
+        key: dbItem.key as ExitChecklistRowKey,
+        organization: dbItem.department,
+        obligation: dbItem.label,
+        resolved,
+        note: dbItem.note ?? null,
+        signedByName: dbItem.signedByName ?? null,
+        signedByEmail: dbItem.signedByEmail ?? null,
+        signedAt: dbItem.signedAt
+          ? new Date(dbItem.signedAt).toISOString()
+          : null,
+        additionalNote: sanitizeText(additional?.note) || null,
+        additionallyResolvedAt: sanitizeText(additional?.resolvedAt) || null,
+        additionallyResolvedByName:
+          sanitizeText(additional?.resolvedByName) || null,
+        additionallyResolvedByEmail:
+          sanitizeText(additional?.resolvedByEmail) || null,
+      }
+    })
+
+  const allItems = [...items, ...retiredItemsWithHistory]
+
+  const isLegacyShape = isLegacyExitChecklistShape(checklist.items, headerData)
+
+  const visibleItems = isLegacyShape
+    ? allItems.filter((item) => !isRowAddedAfterLegacyShape(item.key))
+    : allItems
 
   const assets: ExitAssetItem[] = checklist.assets.map(
     (asset: ExitChecklistAssetModel) => ({
@@ -1358,7 +1477,8 @@ export function mapToExitChecklistData(
 
     ...completionMetadata,
 
-    items,
+    legacyShape: isLegacyShape,
+    items: visibleItems,
     assets,
     noAssets: Boolean(headerData.noAssets),
     handover,
@@ -1404,6 +1524,13 @@ export function mapToExitChecklistData(
     spisovkaContacts: sanitizeSpisovkaContactsForResponse(
       headerData.spisovkaContacts
     ),
+    dismissedSignatoryDefaults: Array.isArray(
+      headerData.dismissedSignatoryDefaults
+    )
+      ? headerData.dismissedSignatoryDefaults.filter(
+          (key): key is string => typeof key === "string"
+        )
+      : [],
   }
 }
 

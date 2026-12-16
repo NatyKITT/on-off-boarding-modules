@@ -57,7 +57,7 @@ export default async function PublicExitChecklistPage({ params }: Props) {
     return (
       <PublicLinkInvalid
         title="Nemáte přístup"
-        description="Nejste (nebo už nejste) v seznamu osob pozvaných k podpisu tohoto výstupního listu. Pokud si myslíte, že byste mezi podepisujícími být měl(a), požádejte Personální oddělení o přidání do seznamu příjemců."
+        description="Nejste v seznamu osob pozvaných k podpisu tohoto výstupního listu. Pokud si myslíte, že byste mezi podepisujícími měli být, požádejte Personální oddělení o přidání do seznamu příjemců."
       />
     )
   }

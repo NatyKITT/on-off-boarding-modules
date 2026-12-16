@@ -18,7 +18,9 @@ type UnsavedChangesDialogProps = {
   onDiscard: () => void
   onSaveAndLeave?: () => void
   saving?: boolean
+  title?: string
   description?: string
+  discardLabel?: string
   saveLabel?: string
   savingLabel?: string
 }
@@ -29,7 +31,9 @@ export function UnsavedChangesDialog({
   onDiscard,
   onSaveAndLeave,
   saving = false,
+  title = "Neuložené změny",
   description = "Máte rozepsané změny, které nejsou uložené. Co chcete udělat?",
+  discardLabel = "Odejít bez uložení",
   saveLabel = "Uložit a odejít",
   savingLabel = "Ukládám…",
 }: UnsavedChangesDialogProps) {
@@ -37,20 +41,13 @@ export function UnsavedChangesDialog({
     <AlertDialog open={open} onOpenChange={(next) => !next && onStay()}>
       <AlertDialogContent className="max-w-md">
         <AlertDialogHeader>
-          <AlertDialogTitle>Neuložené změny</AlertDialogTitle>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={onStay}>Zůstat</AlertDialogCancel>
-          <AlertDialogAction
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            onClick={onDiscard}
-          >
-            Odejít bez uložení
-          </AlertDialogAction>
+        <AlertDialogFooter className="sm:flex-col sm:items-stretch">
           {onSaveAndLeave && (
             <AlertDialogAction
-              className="bg-[#00847C] text-white hover:bg-[#0B6D73]"
+              className="w-full whitespace-normal bg-[#00847C] py-2.5 text-white hover:bg-[#0B6D73]"
               onClick={onSaveAndLeave}
               disabled={saving}
             >
@@ -61,6 +58,15 @@ export function UnsavedChangesDialog({
               />
             </AlertDialogAction>
           )}
+          <AlertDialogAction
+            className="w-full whitespace-normal bg-destructive py-2.5 text-destructive-foreground hover:bg-destructive/90"
+            onClick={onDiscard}
+          >
+            {discardLabel}
+          </AlertDialogAction>
+          <AlertDialogCancel onClick={onStay} className="w-full py-2.5">
+            Zůstat
+          </AlertDialogCancel>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

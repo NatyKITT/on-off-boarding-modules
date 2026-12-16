@@ -6,6 +6,7 @@ import type { DocumentStatus, EmploymentDocumentType } from "@prisma/client"
 import { format } from "date-fns"
 import { cs } from "date-fns/locale"
 import {
+  Eye,
   FileText,
   History as HistoryIcon,
   Lock,
@@ -51,7 +52,14 @@ import { Input } from "@/components/ui/input"
 import { UnsavedChangesDialog } from "@/components/common/unsaved-changes-dialog"
 import { DocumentHistoryDialog } from "@/components/history/document-history-dialog"
 
-import { MedicalExamRequestSection } from "./medical-exam-request-section"
+import {
+  MedicalExamRequestSection,
+  type MedicalExamRequestSectionHandle,
+} from "./medical-exam-request-section"
+import {
+  OnboardingInfoSection,
+  type OnboardingInfoSectionHandle,
+} from "./onboarding-info-section"
 
 type IdentityMismatchItem = {
   field: string
@@ -93,6 +101,7 @@ type EmployeeDocumentsDialogProps = {
   positionName?: string | null
   department?: string | null
   unitName?: string | null
+  startDate?: string | Date | null
   supervisorName?: string | null
   supervisorEmail?: string | null
   probationEvaluationSentAt?: string | Date | null
@@ -100,9 +109,10 @@ type EmployeeDocumentsDialogProps = {
   onSent?: () => void
   onDocumentsChanged?: () => void
   readOnly?: boolean
+  documentsReadinessStatus?: "IN_PROGRESS" | "READY" | "LOCKED" | null
 }
 
-type ActiveTab = "onboarding" | "medicalExam"
+type ActiveTab = "onboarding" | "medicalExam" | "onboardingInfo"
 
 const ALL_TYPES: EmploymentDocumentType[] = [...ONBOARDING_TYPES]
 
@@ -142,13 +152,30 @@ function wasEditedAfterCompletion(
   return edited - completed > 60_000
 }
 
+const TAB_ACTIVE_CLASSES = {
+  indigo:
+    "bg-indigo-100 text-indigo-900 shadow-sm dark:bg-indigo-900/50 dark:text-indigo-100",
+  amber:
+    "bg-amber-100 text-amber-900 shadow-sm dark:bg-amber-900/50 dark:text-amber-100",
+  emerald:
+    "bg-emerald-100 text-emerald-900 shadow-sm dark:bg-emerald-900/50 dark:text-emerald-100",
+} as const
+
+const TAB_BG_CLASSES: Record<ActiveTab, string> = {
+  onboarding: "bg-indigo-50/40 dark:bg-indigo-950/10",
+  medicalExam: "bg-amber-50/40 dark:bg-amber-950/10",
+  onboardingInfo: "bg-emerald-50/40 dark:bg-emerald-950/10",
+}
+
 function TabButton({
   active,
   onClick,
+  color,
   children,
 }: {
   active: boolean
   onClick: () => void
+  color: keyof typeof TAB_ACTIVE_CLASSES
   children: React.ReactNode
 }) {
   return (
@@ -162,12 +189,31 @@ function TabButton({
       }}
       className={
         active
-          ? "rounded-md bg-background px-3 py-2 text-sm font-medium text-foreground shadow-sm"
+          ? `rounded-md px-3 py-2 text-sm font-medium ${TAB_ACTIVE_CLASSES[color]}`
           : "rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground"
       }
     >
       {children}
     </button>
+  )
+}
+
+function HeaderInfoTile({
+  label,
+  value,
+}: {
+  label: string
+  value?: string | null
+}) {
+  return (
+    <div className="rounded-lg border bg-white px-2.5 py-1.5 shadow-sm dark:bg-background">
+      <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+        {label}
+      </div>
+      <div className="truncate text-sm font-medium leading-snug">
+        {value || "–"}
+      </div>
+    </div>
   )
 }
 
@@ -374,13 +420,11 @@ function DocumentCard({
             trigger={
               <Button
                 size="icon"
-                variant="ghost"
+                variant="outline"
                 className="size-7"
                 title="Historie dokumentu"
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => event.stopPropagation()}
               >
-                <HistoryIcon className="size-3.5" />
+                <HistoryIcon className="size-3" />
               </Button>
             }
           />
@@ -407,9 +451,11 @@ export function EmployeeDocumentsDialog({
   positionName,
   department,
   unitName,
+  startDate,
   onSent,
   onDocumentsChanged,
   readOnly = false,
+  documentsReadinessStatus,
 }: EmployeeDocumentsDialogProps) {
   const [open, setOpen] = useState(false)
 
@@ -418,17 +464,26 @@ export function EmployeeDocumentsDialog({
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("onboarding")
   const [medicalExamDirty, setMedicalExamDirty] = useState(false)
+  const [onboardingInfoDirty, setOnboardingInfoDirty] = useState(false)
   const { isDialogOpen, guardAction, closeDialog, proceed } =
-    useUnsavedChangesGuard(medicalExamDirty)
+    useUnsavedChangesGuard(medicalExamDirty || onboardingInfoDirty)
 
   const [documents, setDocuments] = useState<EmploymentDocumentLite[]>([])
   const [loading, setLoading] = useState(false)
   const [sending, setSending] = useState(false)
+  const [sendingOnboardingInfo, setSendingOnboardingInfo] = useState(false)
+  const [onboardingInfoSentAt, setOnboardingInfoSentAt] = useState<
+    string | null
+  >(null)
   const [assigning, setAssigning] = useState(false)
   const [resettingId, setResettingId] = useState<number | null>(null)
   const [regeneratingId, setRegeneratingId] = useState<number | null>(null)
   const [lockingId, setLockingId] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const [formsPreviewLoading, setFormsPreviewLoading] = useState(false)
+  const [formsPreviewOpen, setFormsPreviewOpen] = useState(false)
+  const [formsPreviewHtml, setFormsPreviewHtml] = useState<string | null>(null)
 
   const [emailInput, setEmailInput] = useState(email)
   const [emailSelection, setEmailSelection] = useState<
@@ -453,8 +508,6 @@ export function EmployeeDocumentsDialog({
     useState<EmploymentDocumentLite | null>(null)
   const [renewingExpired, setRenewingExpired] = useState(false)
 
-  const [includeMedicalExam, setIncludeMedicalExam] = useState(false)
-  const [medicalTabAttachDocs, setMedicalTabAttachDocs] = useState(false)
   const [medicalExamReadiness, setMedicalExamReadiness] = useState<{
     ready: boolean
     blockedReason: string | null
@@ -470,6 +523,12 @@ export function EmployeeDocumentsDialog({
   const [unlocking, setUnlocking] = useState(false)
 
   const emailSectionRef = useRef<HTMLElement | null>(null)
+  const medicalExamSectionRef = useRef<MedicalExamRequestSectionHandle | null>(
+    null
+  )
+  const onboardingInfoSectionRef = useRef<OnboardingInfoSectionHandle | null>(
+    null
+  )
 
   const { toast } = useToast()
 
@@ -564,14 +623,20 @@ export function EmployeeDocumentsDialog({
       const data = json?.data as
         | {
             personalQuestionnaireCompletedAt: string | null
+            questionnaireBirthDate: string | null
+            questionnaireStreet: string | null
+            questionnaireCity: string | null
+            medicalExamBirthDate: string | null
+            medicalExamAddress: string | null
             medicalExamJobTitle: string | null
             medicalExamJobDescription: string | null
             medicalExamWorkCategory: string | null
             medicalExamType: string | null
             medicalExamExamReason: string | null
             medicalExamVariant: string | null
-            medicalExamSignedFile: unknown
+            medicalExamSignedAt: string | null
             medicalExamRequestSentAt: string | null
+            medicalExamRequestSentMessage: string | null
             documentsReadinessStatus: "IN_PROGRESS" | "READY" | "LOCKED"
             documentsReadyAt: string | null
             documentsLockedAt: string | null
@@ -592,8 +657,15 @@ export function EmployeeDocumentsDialog({
         lockedBy: data.documentsLockedBy,
       })
 
-      const blockedReason = !data.personalQuestionnaireCompletedAt
-        ? "zaměstnanec ještě nevyplnil osobní dotazník"
+      const hasIdentityData =
+        Boolean(data.questionnaireBirthDate || data.medicalExamBirthDate) &&
+        Boolean(
+          (data.questionnaireStreet && data.questionnaireCity) ||
+            data.medicalExamAddress
+        )
+
+      const blockedReason = !hasIdentityData
+        ? "chybí datum narození a adresa trvalého pobytu (vyplní zaměstnanec v dotazníku, nebo je doplní personální oddělení v záložce „Lékařská prohlídka“)"
         : !data.medicalExamJobTitle ||
             !data.medicalExamJobDescription ||
             !data.medicalExamWorkCategory ||
@@ -602,8 +674,8 @@ export function EmployeeDocumentsDialog({
           ? "v záložce „Lékařská prohlídka“ ještě nejsou vyplněné všechny povinné údaje"
           : data.medicalExamType !== "vstupní" && !data.medicalExamExamReason
             ? "u zvoleného druhu prohlídky chybí důvod k jejímu provedení"
-            : !data.medicalExamSignedFile
-              ? "ještě není nahraná podepsaná a orazítkovaná žádost"
+            : !data.medicalExamSignedAt
+              ? "žádost ještě není elektronicky podepsaná"
               : null
 
       setMedicalExamReadiness({
@@ -685,8 +757,6 @@ export function EmployeeDocumentsDialog({
     setNeedsResendTypes([])
     setPdfSentTypes([])
     setError(null)
-    setIncludeMedicalExam(false)
-    setMedicalTabAttachDocs(false)
     void loadMedicalExamReadiness()
 
     void (async () => {
@@ -822,8 +892,7 @@ export function EmployeeDocumentsDialog({
     forceIncludeMedicalExam?: boolean
     docTypesOverride?: EmploymentDocumentType[]
   }) {
-    const includeMedicalExamNow =
-      opts?.forceIncludeMedicalExam ?? includeMedicalExam
+    const includeMedicalExamNow = opts?.forceIncludeMedicalExam ?? false
     const docTypesToSend = opts?.docTypesOverride ?? emailSelection
     const selectedDocs = onboardingDocuments
       .map((doc) => {
@@ -874,8 +943,6 @@ export function EmployeeDocumentsDialog({
       )
 
       if (sendMedicalExam) {
-        setIncludeMedicalExam(false)
-        setMedicalTabAttachDocs(false)
         void loadMedicalExamReadiness()
       }
 
@@ -905,6 +972,97 @@ export function EmployeeDocumentsDialog({
       })
     } finally {
       setSending(false)
+    }
+  }
+
+  async function handlePreviewFormsEmail() {
+    const selectedDocs = onboardingDocuments
+      .map((doc) => {
+        const url = getPublicUrlForDoc(doc)
+
+        return url && emailSelection.includes(doc.type)
+          ? { ...doc, effectiveUrl: url }
+          : null
+      })
+      .filter(Boolean) as (EmploymentDocumentLite & { effectiveUrl: string })[]
+
+    if (!selectedDocs.length) return
+
+    setFormsPreviewLoading(true)
+
+    try {
+      const res = await fetch("/api/dokumenty/send-link/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          onboardingId,
+          documents: selectedDocs.map((doc) => ({
+            id: doc.id,
+            url: doc.effectiveUrl,
+            type: doc.type,
+          })),
+        }),
+      })
+      const json = await res.json().catch(() => null)
+
+      if (!res.ok) {
+        throw new Error(json?.message ?? "Náhled se nezdařil.")
+      }
+
+      setFormsPreviewHtml(json.html)
+      setFormsPreviewOpen(true)
+    } catch (error) {
+      toast({
+        title: "Chyba při zobrazení náhledu",
+        description:
+          error instanceof Error ? error.message : "Náhled se nezdařil.",
+        variant: "destructive",
+      })
+    } finally {
+      setFormsPreviewLoading(false)
+    }
+  }
+
+  async function handleSendOnboardingInfo() {
+    if (!emailInput) return
+
+    setSendingOnboardingInfo(true)
+
+    try {
+      const res = await fetch(
+        `/api/nastupy/${onboardingId}/onboarding-info/send`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ to: emailInput }),
+        }
+      )
+
+      if (!res.ok) {
+        const response = await res.json().catch(() => null)
+
+        throw new Error(response?.message ?? "Odeslání e-mailu se nezdařilo.")
+      }
+
+      setOnboardingInfoSentAt(new Date().toISOString())
+
+      toast({
+        title: "E-mail odeslán",
+        description: "Zaměstnanci byly odeslány nástupní informace.",
+      })
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Odeslání e-mailu se nezdařilo. Zkuste to prosím znovu."
+
+      toast({
+        title: "Chyba při odesílání e-mailu",
+        description: message,
+        variant: "destructive",
+      })
+    } finally {
+      setSendingOnboardingInfo(false)
     }
   }
 
@@ -1185,6 +1343,11 @@ export function EmployeeDocumentsDialog({
     )
   }
 
+  function switchTab(next: ActiveTab) {
+    if (next === activeTab) return
+    guardAction(() => setActiveTab(next))
+  }
+
   function handleDialogOpenChange(nextOpen: boolean) {
     if (nextOpen) {
       setOpen(true)
@@ -1212,9 +1375,19 @@ export function EmployeeDocumentsDialog({
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant={
+            documentsReadinessStatus === "READY" ||
+            documentsReadinessStatus === "LOCKED"
+              ? "default"
+              : "outline"
+          }
           title="Dokumenty k nástupu"
-          className="inline-flex items-center justify-center gap-1"
+          className={
+            documentsReadinessStatus === "READY" ||
+            documentsReadinessStatus === "LOCKED"
+              ? "inline-flex items-center justify-center gap-1 bg-emerald-600 text-white hover:bg-emerald-700"
+              : "inline-flex items-center justify-center gap-1"
+          }
           onPointerDown={(event) => event.stopPropagation()}
           onClick={handleOpenDocumentsClick}
         >
@@ -1229,21 +1402,35 @@ export function EmployeeDocumentsDialog({
             event.preventDefault()
           }}
         >
-          <DialogHeader className="shrink-0 border-b p-4 pr-12 sm:px-6 sm:pr-14">
-            <DialogTitle className="leading-snug">
-              Dokumenty k nástupu{employeeName ? ` – ${employeeName}` : ""}
-            </DialogTitle>
-            <DialogDescription>
-              Správa nástupních dokumentů a žádosti o pracovnělékařskou
-              prohlídku.
-            </DialogDescription>
-          </DialogHeader>
-
-          {(positionName || department || unitName) && (
-            <div className="shrink-0 border-b bg-muted/20 px-4 py-1.5 text-xs text-muted-foreground sm:px-6">
-              {[positionName, department, unitName].filter(Boolean).join(" · ")}
+          <DialogHeader className="shrink-0 border-b border-teal-200 bg-teal-50 p-4 pr-12 dark:border-teal-900/60 dark:bg-teal-950/30 sm:px-6 sm:pr-14">
+            <div className="flex items-center justify-between gap-2">
+              <DialogTitle className="text-xl font-semibold leading-snug">
+                Dokumenty k nástupu
+              </DialogTitle>
             </div>
-          )}
+            <DialogDescription className="sr-only">
+              Správa nástupních dokumentů, žádosti o pracovnělékařskou prohlídku
+              a nástupních informací.
+            </DialogDescription>
+
+            <div className="mt-2 rounded-lg border bg-white px-3 py-2 text-base font-semibold leading-snug text-foreground shadow-sm dark:bg-background">
+              {employeeName || "–"}
+            </div>
+
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <HeaderInfoTile label="Pozice" value={positionName} />
+              <HeaderInfoTile label="Odbor" value={department} />
+              <HeaderInfoTile label="Oddělení" value={unitName} />
+              <HeaderInfoTile
+                label="Datum nástupu"
+                value={
+                  startDate
+                    ? format(new Date(startDate), "d.M.yyyy", { locale: cs })
+                    : null
+                }
+              />
+            </div>
+          </DialogHeader>
 
           {documentsReadiness &&
             documentsReadiness.status !== "IN_PROGRESS" && (
@@ -1288,25 +1475,35 @@ export function EmployeeDocumentsDialog({
             )}
 
           <div className="shrink-0 border-b bg-muted/40 p-2 sm:px-4">
-            <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted p-1">
+            <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted p-1">
               <TabButton
                 active={activeTab === "onboarding"}
-                onClick={() => setActiveTab("onboarding")}
+                onClick={() => switchTab("onboarding")}
+                color="indigo"
               >
-                Nástupní dokumenty
+                Nástupní formuláře
               </TabButton>
 
               <TabButton
                 active={activeTab === "medicalExam"}
-                onClick={() => setActiveTab("medicalExam")}
+                onClick={() => switchTab("medicalExam")}
+                color="amber"
               >
                 Lékařská prohlídka
+              </TabButton>
+
+              <TabButton
+                active={activeTab === "onboardingInfo"}
+                onClick={() => switchTab("onboardingInfo")}
+                color="emerald"
+              >
+                Nástupní informace
               </TabButton>
             </div>
           </div>
 
           <div
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${TAB_BG_CLASSES[activeTab]}`}
             data-lenis-prevent=""
             onWheelCapture={(event) => event.stopPropagation()}
           >
@@ -1320,19 +1517,40 @@ export function EmployeeDocumentsDialog({
               {activeTab === "onboarding" && (
                 <>
                   <section className="space-y-4">
-                    <div className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm">
-                      <div className="flex items-center justify-between gap-2">
+                    <div className="space-y-2 rounded-md border bg-white p-3 text-sm dark:bg-background">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="font-medium">Vytvoření dokumentů</div>
 
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void loadDocuments()}
-                          disabled={loading}
-                          title="Znovu načíst aktuální stav dokumentů (např. pokud byly upraveny jinde)"
-                        >
-                          Obnovit seznam
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {canViewHistory && (
+                            <DocumentHistoryDialog
+                              title="Historie – nástupní dokumenty"
+                              fetchUrl={`/api/nastupy/${onboardingId}/documents-history`}
+                              actionLabel={documentEventActionLabel}
+                              trigger={
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="gap-1.5 bg-white dark:bg-background"
+                                >
+                                  <HistoryIcon className="size-4" />
+                                  Historie
+                                </Button>
+                              }
+                            />
+                          )}
+
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void loadDocuments()}
+                            disabled={loading}
+                            title="Znovu načíst aktuální stav dokumentů (např. pokud byly upraveny jinde)"
+                            className="bg-white dark:bg-background"
+                          >
+                            Obnovit seznam
+                          </Button>
+                        </div>
                       </div>
 
                       <p className="text-xs text-muted-foreground">
@@ -1386,7 +1604,7 @@ export function EmployeeDocumentsDialog({
                               ONBOARDING_TYPES.includes(type)
                           )
                         }
-                        className="mt-1 flex items-center gap-2"
+                        className="mt-1 flex items-center gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
                       >
                         {assigning && (
                           <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -1396,7 +1614,7 @@ export function EmployeeDocumentsDialog({
                     </div>
                   </section>
 
-                  <section className="space-y-2 text-sm">
+                  <section className="space-y-2 rounded-md border bg-white p-3 text-sm dark:bg-background">
                     <div className="font-medium">Nástupní dokumenty</div>
 
                     {expiredOnboardingDocuments.length > 0 && !readOnly && (
@@ -1466,7 +1684,7 @@ export function EmployeeDocumentsDialog({
 
                   <section
                     ref={emailSectionRef}
-                    className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm"
+                    className="space-y-2 rounded-md border bg-white p-3 text-sm dark:bg-background"
                   >
                     <div className="font-medium">
                       Odeslat odkaz na vybrané dokumenty e-mailem
@@ -1492,6 +1710,7 @@ export function EmployeeDocumentsDialog({
                       value={emailInput}
                       onChange={(event) => setEmailInput(event.target.value)}
                       placeholder="email zaměstnance"
+                      className="bg-white dark:bg-background"
                     />
 
                     <div className="mt-2 grid gap-2 md:grid-cols-2">
@@ -1549,63 +1768,50 @@ export function EmployeeDocumentsDialog({
                       })}
                     </div>
 
-                    {medicalExamReadiness?.alreadySentAt ? (
-                      <p className="text-xs text-emerald-600">
-                        Žádost o pracovnělékařskou prohlídku už byla zaměstnanci
-                        odeslána{" "}
-                        {new Date(
-                          medicalExamReadiness.alreadySentAt
-                        ).toLocaleString("cs-CZ")}
-                        .
-                      </p>
-                    ) : (
-                      <label className="flex items-start gap-2 rounded-md border bg-background px-2 py-1.5 text-xs md:text-sm">
-                        <Checkbox
-                          checked={includeMedicalExam}
-                          disabled={!medicalExamReadiness?.ready}
-                          onCheckedChange={(value) =>
-                            setIncludeMedicalExam(value === true)
-                          }
-                        />
-                        <span className="flex-1">
-                          Přiložit i žádost o pracovnělékařskou prohlídku
-                          {medicalExamReadiness?.blockedReason ? (
-                            <span className="block text-[10px] text-muted-foreground">
-                              Zatím nejde přiložit –{" "}
-                              {medicalExamReadiness.blockedReason}.
-                            </span>
-                          ) : null}
-                        </span>
-                      </label>
-                    )}
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => void handleSendEmail()}
+                        disabled={
+                          sending ||
+                          readOnly ||
+                          !emailInput ||
+                          !emailSelection.some((type) => {
+                            const doc = documentsByType.get(type)
+                            return Boolean(doc && getPublicUrlForDoc(doc))
+                          })
+                        }
+                        className="flex items-center gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
+                      >
+                        {sending && (
+                          <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        )}
+                        Odeslat e-mail s odkazy
+                      </Button>
 
-                    <Button
-                      size="sm"
-                      onClick={() => void handleSendEmail()}
-                      disabled={
-                        sending ||
-                        readOnly ||
-                        !emailInput ||
-                        (!includeMedicalExam || !medicalExamReadiness?.ready
-                          ? !emailSelection.some((type) => {
-                              const doc = documentsByType.get(type)
-                              return Boolean(doc && getPublicUrlForDoc(doc))
-                            })
-                          : false)
-                      }
-                      className="mt-1 flex items-center gap-2"
-                    >
-                      {sending && (
-                        <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                      )}
-                      {includeMedicalExam && medicalExamReadiness?.ready
-                        ? "Odeslat e-mail s odkazy a žádostí"
-                        : "Odeslat e-mail s odkazy"}
-                    </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handlePreviewFormsEmail()}
+                        disabled={
+                          formsPreviewLoading ||
+                          !emailSelection.some((type) => {
+                            const doc = documentsByType.get(type)
+                            return Boolean(doc && getPublicUrlForDoc(doc))
+                          })
+                        }
+                        className="gap-1.5 bg-white dark:bg-background"
+                      >
+                        <Eye className="size-4" />
+                        {formsPreviewLoading
+                          ? "Načítám náhled…"
+                          : "Náhled e-mailu"}
+                      </Button>
+                    </div>
                   </section>
 
                   {completedOnboardingDocuments.length > 0 && (
-                    <section className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm">
+                    <section className="space-y-2 rounded-md border bg-white p-3 text-sm dark:bg-background">
                       <div className="font-medium">
                         Odeslat vyplněné PDF e-mailem
                       </div>
@@ -1620,6 +1826,7 @@ export function EmployeeDocumentsDialog({
                         value={emailInput}
                         onChange={(event) => setEmailInput(event.target.value)}
                         placeholder="e-mail příjemce"
+                        className="bg-white dark:bg-background"
                       />
 
                       <div className="mt-2 grid gap-2 md:grid-cols-2">
@@ -1660,6 +1867,7 @@ export function EmployeeDocumentsDialog({
 
                       <Button
                         size="sm"
+                        variant="outline"
                         onClick={() => void handleSendPdf()}
                         disabled={
                           sendingPdf ||
@@ -1670,7 +1878,7 @@ export function EmployeeDocumentsDialog({
                             )
                           )
                         }
-                        className="mt-1 flex items-center gap-2"
+                        className="mt-1 flex items-center gap-2 bg-white dark:bg-background"
                       >
                         {sendingPdf && (
                           <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -1690,105 +1898,135 @@ export function EmployeeDocumentsDialog({
 
               <div className={activeTab === "medicalExam" ? "block" : "hidden"}>
                 <MedicalExamRequestSection
+                  ref={medicalExamSectionRef}
                   active={activeTab === "medicalExam"}
                   onboardingId={onboardingId}
                   onDirtyChange={setMedicalExamDirty}
                 />
               </div>
 
-              {activeTab === "medicalExam" &&
-                (() => {
-                  const unfilledDocs = onboardingDocuments.filter((doc) => {
-                    const kind = getEmploymentDocumentStatusKind(doc)
-                    return (
-                      Boolean(getPublicUrlForDoc(doc)) &&
-                      (kind === "NOT_SENT" || kind === "SENT_PENDING")
-                    )
-                  })
-                  const docTypesToSend = medicalTabAttachDocs
-                    ? unfilledDocs.map((doc) => doc.type)
-                    : []
+              {activeTab === "medicalExam" && (
+                <section className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm">
+                  <div className="font-medium">
+                    Odeslat žádost o pracovnělékařskou prohlídku e-mailem
+                  </div>
 
-                  return (
-                    <section className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm">
-                      <div className="font-medium">
-                        Odeslat žádost o pracovnělékařskou prohlídku e-mailem
-                      </div>
+                  {!medicalExamReadiness?.ready && (
+                    <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+                      Zatím nejde odeslat –{" "}
+                      {medicalExamReadiness?.blockedReason}.
+                    </p>
+                  )}
 
-                      {medicalExamReadiness?.alreadySentAt ? (
-                        <p className="text-xs text-emerald-600">
-                          Žádost už byla zaměstnanci odeslána{" "}
-                          {new Date(
-                            medicalExamReadiness.alreadySentAt
-                          ).toLocaleString("cs-CZ")}
-                          .
-                        </p>
-                      ) : (
-                        <>
-                          <p className="text-xs text-muted-foreground">
-                            Na níže uvedenou adresu bude odeslána žádost o
-                            pracovnělékařskou prohlídku.
-                          </p>
+                  <Input
+                    type="email"
+                    value={emailInput}
+                    onChange={(event) => setEmailInput(event.target.value)}
+                    placeholder="email zaměstnance"
+                    className="bg-white dark:bg-background"
+                  />
 
-                          {!medicalExamReadiness?.ready && (
-                            <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
-                              Zatím nejde odeslat –{" "}
-                              {medicalExamReadiness?.blockedReason}.
-                            </p>
-                          )}
-
-                          <Input
-                            type="email"
-                            value={emailInput}
-                            onChange={(event) =>
-                              setEmailInput(event.target.value)
-                            }
-                            placeholder="email zaměstnance"
-                          />
-
-                          {unfilledDocs.length > 0 && (
-                            <label className="flex items-start gap-2 rounded-md border bg-background px-2 py-1.5 text-xs md:text-sm">
-                              <Checkbox
-                                checked={medicalTabAttachDocs}
-                                onCheckedChange={(value) =>
-                                  setMedicalTabAttachDocs(value === true)
-                                }
-                              />
-                              <span className="flex-1">
-                                Přiložit i odkazy na nástupní dokumenty k
-                                vyplnění ({unfilledDocs.length})
-                              </span>
-                            </label>
-                          )}
-
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              void handleSendEmail({
-                                forceIncludeMedicalExam: true,
-                                docTypesOverride: docTypesToSend,
-                              })
-                            }
-                            disabled={
-                              sending ||
-                              readOnly ||
-                              !emailInput ||
-                              !medicalExamReadiness?.ready
-                            }
-                            className="mt-1 flex items-center gap-2"
-                          >
-                            {sending && (
-                              <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                            )}
-                            {docTypesToSend.length > 0
-                              ? "Odeslat žádost a odkazy"
-                              : "Odeslat žádost"}
-                          </Button>
-                        </>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        void handleSendEmail({
+                          forceIncludeMedicalExam: true,
+                          docTypesOverride: [],
+                        })
+                      }
+                      disabled={
+                        sending ||
+                        readOnly ||
+                        !emailInput ||
+                        !medicalExamReadiness?.ready
+                      }
+                      className="flex items-center gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
+                    >
+                      {sending && (
+                        <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                       )}
-                    </section>
-                  )
-                })()}
+                      {medicalExamReadiness?.alreadySentAt
+                        ? "Odeslat žádost znovu"
+                        : "Odeslat žádost"}
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        medicalExamSectionRef.current?.openEmailPreview()
+                      }
+                      className="gap-1.5 bg-white dark:bg-background"
+                    >
+                      <Eye className="size-4" />
+                      Náhled e-mailu
+                    </Button>
+                  </div>
+                </section>
+              )}
+
+              <div
+                className={activeTab === "onboardingInfo" ? "block" : "hidden"}
+              >
+                <OnboardingInfoSection
+                  ref={onboardingInfoSectionRef}
+                  active={activeTab === "onboardingInfo"}
+                  onboardingId={onboardingId}
+                  onDirtyChange={setOnboardingInfoDirty}
+                />
+              </div>
+
+              {activeTab === "onboardingInfo" && (
+                <section className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm">
+                  <div className="font-medium">
+                    Odeslat nástupní informace e-mailem
+                  </div>
+
+                  <p className="text-xs text-muted-foreground">
+                    Před odesláním uložte rozpracované údaje výše (tlačítko
+                    &ldquo;Uložit&rdquo;).
+                  </p>
+
+                  <Input
+                    type="email"
+                    value={emailInput}
+                    onChange={(event) => setEmailInput(event.target.value)}
+                    placeholder="email zaměstnance"
+                    className="bg-white dark:bg-background"
+                  />
+
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => void handleSendOnboardingInfo()}
+                      disabled={
+                        sendingOnboardingInfo || readOnly || !emailInput
+                      }
+                      className="flex items-center gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
+                    >
+                      {sendingOnboardingInfo && (
+                        <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                      )}
+                      {onboardingInfoSentAt
+                        ? "Odeslat nástupní informace znovu"
+                        : "Odeslat nástupní informace"}
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        onboardingInfoSectionRef.current?.openEmailPreview()
+                      }
+                      className="gap-1.5 bg-white dark:bg-background"
+                    >
+                      <Eye className="size-4" />
+                      Náhled e-mailu
+                    </Button>
+                  </div>
+                </section>
+              )}
             </div>
           </div>
 
@@ -1871,11 +2109,27 @@ export function EmployeeDocumentsDialog({
         </DialogContent>
       </Dialog>
 
+      <Dialog open={formsPreviewOpen} onOpenChange={setFormsPreviewOpen}>
+        <DialogContent className="flex h-[95svh] w-[calc(100vw-2rem)] max-w-4xl flex-col gap-3">
+          <DialogHeader>
+            <DialogTitle>Náhled e-mailu</DialogTitle>
+          </DialogHeader>
+          {formsPreviewHtml && (
+            <iframe
+              title="Náhled e-mailu"
+              srcDoc={formsPreviewHtml}
+              className="min-h-0 flex-1 rounded-md border"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
       <UnsavedChangesDialog
         open={isDialogOpen}
         onStay={closeDialog}
         onDiscard={() => {
           setMedicalExamDirty(false)
+          setOnboardingInfoDirty(false)
           proceed()
         }}
       />

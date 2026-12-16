@@ -1905,12 +1905,12 @@ export function AffidavitForm(props: AffidavitFormProps) {
         <section className="space-y-3 rounded-md border-l-4 border-l-[#00847C] p-4">
           <h2 className="text-lg font-semibold">Čestné prohlášení</h2>
           <p className="text-sm font-semibold text-foreground">
-            Čestně prohlašuji, že mnou uvedené údaje jsou pravdivé. Jsem si plně
-            vědom(a), že budou použity pro zápočet doby rozhodné pro zařazení do
+            Čestně prohlašuji, že mnou uvedené údaje jsou pravdivé. Je mi plně
+            známo, že budou použity pro zápočet doby rozhodné pro zařazení do
             plat. stupně při zařazení do platové třídy, tzn. pro stanovení
-            platového tarifu. Rovněž jsem si plně vědom(a), že nepravdivé údaje
-            budou mít za následek mé bezdůvodné obohacení a zaměstnavatel bude
-            žádat vrácení neprávem takto vyplacených finančních prostředků.
+            platového tarifu. Rovněž je mi plně známo, že nepravdivé údaje budou
+            mít za následek mé bezdůvodné obohacení a zaměstnavatel bude žádat
+            vrácení neprávem takto vyplacených finančních prostředků.
           </p>
 
           <div className="mt-3 space-y-2">

@@ -9,12 +9,10 @@ import {
   CheckCircle,
   ChevronDown,
   History as HistoryIcon,
-  Info,
   Loader2,
   Lock,
   Plus,
   Printer,
-  RefreshCcw,
   Save,
   Search,
   Send,
@@ -42,7 +40,10 @@ import {
 
 import { useSignatureName } from "@/hooks/use-signature-name"
 import { looksLikePersonName } from "@/lib/exit-checklist-behalf-options"
-import { getExitChecklistCompletionState } from "@/lib/exit-checklist-completion"
+import {
+  getCurrentUserExitChecklistAgenda,
+  getExitChecklistCompletionState,
+} from "@/lib/exit-checklist-completion"
 import { exitChecklistEventActionLabel } from "@/lib/exit-checklist-event-labels"
 import {
   entryIdentityKey,
@@ -86,6 +87,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import type { EmployeeItem } from "@/components/common/employee-combobox"
 import { EosPersonPickerDialog } from "@/components/common/eos-person-picker-dialog"
+import { ExitChecklistAgendaBanner } from "@/components/common/exit-checklist-agenda-banner"
 import {
   buildPersonFullName,
   PersonLookupCombobox,
@@ -109,6 +111,7 @@ type Props = {
   onSaved?: (data: ExitChecklistData, requestClose?: boolean) => void
   externalSaveTrigger?: number
   onRequestSave?: () => void
+  onRequestDataRefresh?: () => void
 }
 
 type HeaderSignatureKey = "employee" | "manager" | "issuer"
@@ -125,6 +128,9 @@ const emptySignature = (): ExitChecklistSignatureValue => ({
   signedByEmail: null,
   signedAt: null,
 })
+
+const SIGNATURE_SIGNED_NOTE =
+  "Elektronicky podepsáno v aplikaci On-Off-Boarding ÚMČ Praha 6."
 
 type ItemSnapshot = Pick<
   ExitChecklistItem,
@@ -317,6 +323,7 @@ type HeaderSignatureBlockProps = {
   onSign: () => void
   onSignBehalf?: () => void
   onRevoke: () => void
+  variant?: "default" | "footer"
 }
 
 function HeaderSignatureBlock({
@@ -328,7 +335,7 @@ function HeaderSignatureBlock({
   identityDepartment,
   interactive = true,
   highlighted = false,
-  highlightLabel = "Vaše pole",
+  highlightLabel = "Vaše agenda",
   signDisabledReason,
   value,
   isLocked,
@@ -338,6 +345,7 @@ function HeaderSignatureBlock({
   onSign,
   onSignBehalf,
   onRevoke,
+  variant = "default",
 }: HeaderSignatureBlockProps) {
   const isSigned = Boolean(value.signedAt)
   const currentUserIsSigner =
@@ -354,28 +362,44 @@ function HeaderSignatureBlock({
     ? format(new Date(value.signedAt), "d.M.yyyy HH:mm")
     : ""
 
+  const isFooter = variant === "footer"
+
   return (
     <div
-      className={`flex flex-col rounded-md border bg-background p-3 ${
+      className={`flex flex-col rounded-xl border p-4 ${
         interactive ? "" : "opacity-60"
       } ${
-        highlighted
-          ? highlightLabel === "Vaše pole"
-            ? "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/30"
-            : "border-purple-200 bg-purple-50/40 dark:border-purple-900/60 dark:bg-purple-950/30"
-          : ""
+        isFooter
+          ? `bg-white shadow-sm ${
+              highlighted
+                ? highlightLabel === "Vaše agenda"
+                  ? "border-2 border-emerald-400 dark:border-emerald-500"
+                  : "border-2 border-purple-400 dark:border-purple-500"
+                : "border-white/70"
+            }`
+          : `bg-background ${
+              highlighted
+                ? highlightLabel === "Vaše agenda"
+                  ? "border-2 border-emerald-400 dark:border-emerald-500"
+                  : "border-2 border-purple-400 dark:border-purple-500"
+                : ""
+            }`
       }`}
-      style={{ minHeight: "130px" }}
+      style={{ minHeight: isFooter ? "150px" : "130px" }}
     >
       <div className="mb-2 flex items-center gap-2">
-        <Label className="text-sm font-medium">{label}</Label>
+        <Label
+          className={`text-sm font-medium ${isFooter ? "text-slate-900" : ""}`}
+        >
+          {label}
+        </Label>
         {highlighted && (
           <Badge
             variant="outline"
-            className={`shrink-0 text-[10px] ${
-              highlightLabel === "Vaše pole"
-                ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
-                : "border-purple-200 bg-purple-50 text-purple-800 dark:border-purple-900/60 dark:bg-purple-950/30 dark:text-purple-300"
+            className={`shrink-0 text-[10px] font-semibold ${
+              highlightLabel === "Vaše agenda"
+                ? "border-emerald-500 bg-emerald-500 text-white dark:border-emerald-500 dark:bg-emerald-600"
+                : "border-purple-500 bg-purple-500 text-white dark:border-purple-500 dark:bg-purple-600"
             }`}
           >
             {highlightLabel}
@@ -384,93 +408,119 @@ function HeaderSignatureBlock({
       </div>
 
       {identityName && (
-        <div className="mb-2 rounded-md bg-muted/50 px-3 py-2 text-xs">
-          <div className="font-semibold text-foreground">{identityName}</div>
+        <div
+          className={`mb-2 rounded-md px-3 py-2 text-xs ${
+            isFooter ? "bg-[#00847C]/10" : "bg-muted/50"
+          }`}
+        >
+          <div
+            className={`font-semibold ${isFooter ? "text-slate-900" : "text-foreground"}`}
+          >
+            {identityName}
+          </div>
           {identityEmail && (
-            <div className="text-muted-foreground">{identityEmail}</div>
+            <div
+              className={isFooter ? "text-slate-600" : "text-muted-foreground"}
+            >
+              {identityEmail}
+            </div>
           )}
           {identityPosition && (
-            <div className="text-muted-foreground">{identityPosition}</div>
+            <div
+              className={isFooter ? "text-slate-600" : "text-muted-foreground"}
+            >
+              {identityPosition}
+            </div>
           )}
           {identityDepartment && (
-            <div className="text-muted-foreground">{identityDepartment}</div>
+            <div
+              className={isFooter ? "text-slate-600" : "text-muted-foreground"}
+            >
+              {identityDepartment}
+            </div>
           )}
         </div>
       )}
 
       <div style={{ minHeight: "52px" }} className="flex-1">
         {isSigned ? (
-          <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
-            <div className="font-semibold text-foreground">
+          <div
+            className={`rounded-md px-3 py-2 text-sm ${
+              isFooter ? "bg-[#00847C]/10" : "bg-muted/50"
+            }`}
+          >
+            <div
+              className={`font-semibold ${isFooter ? "text-slate-900" : "text-foreground"}`}
+            >
               {value.signedByName ?? "Podepsáno"}
             </div>
-            <div className="text-xs text-muted-foreground">
-              Elektronicky podepsáno
+            <div
+              className={`text-xs ${isFooter ? "text-slate-600" : "text-muted-foreground"}`}
+            >
+              {signedAtDate}
             </div>
-            <div className="text-xs text-muted-foreground">{signedAtDate}</div>
+            <div
+              className={`text-xs ${isFooter ? "text-slate-600" : "text-muted-foreground"}`}
+            >
+              {SIGNATURE_SIGNED_NOTE}
+            </div>
           </div>
         ) : (
-          <div className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+          <div
+            className={`rounded-md border border-dashed px-3 py-2 text-sm ${
+              isFooter
+                ? "border-[#00847C]/30 text-slate-500"
+                : "text-muted-foreground"
+            }`}
+          >
             Nepodepsáno
           </div>
         )}
       </div>
 
-      <div
-        className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-[168px_168px]"
-        style={{ minHeight: "70px" }}
-      >
+      <div className="mt-2 flex flex-wrap gap-1.5">
         {canSign ? (
           <>
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              className="h-8 w-full justify-start gap-1 whitespace-nowrap text-xs"
+              className="justify-center gap-1.5 whitespace-nowrap bg-[#00847C] text-sm font-medium text-white hover:bg-[#0B6D73]"
               onClick={onSign}
               disabled={Boolean(signDisabledReason)}
               title={signDisabledReason}
             >
-              <Check className="size-3 shrink-0" />
-              <span className="text-left">Podepsat</span>
+              <Check className="size-3.5 shrink-0" />
+              Podepsat
             </Button>
 
-            {onSignBehalf ? (
+            {onSignBehalf && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="h-8 w-full justify-start gap-1 whitespace-nowrap text-xs text-muted-foreground"
+                className="justify-center gap-1.5 whitespace-nowrap border-[#00847C] text-sm font-medium text-[#00847C] hover:bg-[#00847C]/10"
                 onClick={onSignBehalf}
                 disabled={Boolean(signDisabledReason)}
                 title={signDisabledReason}
               >
-                <Check className="size-3 shrink-0" />
-                <span className="text-left">Podepsat v zastoupení</span>
+                <Check className="size-3.5 shrink-0" />
+                Podepsat v zastoupení
               </Button>
-            ) : (
-              <div className="hidden h-8 sm:block" aria-hidden="true" />
             )}
           </>
-        ) : canRevoke ? (
-          <>
+        ) : (
+          canRevoke && (
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              className="h-8 w-full justify-start gap-1 whitespace-nowrap text-xs text-muted-foreground"
+              className="h-8 justify-start gap-1 whitespace-nowrap text-xs text-slate-500 hover:text-slate-900"
               onClick={onRevoke}
             >
               <Undo2 className="size-3 shrink-0" />
               <span className="text-left">Zrušit podpis</span>
             </Button>
-            <div className="hidden h-8 sm:block" aria-hidden="true" />
-          </>
-        ) : (
-          <>
-            <div className="hidden h-8 sm:block" aria-hidden="true" />
-            <div className="hidden h-8 sm:block" aria-hidden="true" />
-          </>
+          )
         )}
       </div>
 
@@ -701,7 +751,7 @@ function AdditionalNoteBlock({
         onChange={(e) => setValue(e.target.value)}
         placeholder="Co a kdy bylo dodatečně vyřízeno…"
         rows={2}
-        className="min-h-[40px] bg-background text-[10px] leading-4"
+        className="min-h-[40px] w-full resize-y bg-background text-[10px] leading-4"
       />
       <div className="flex gap-1">
         <Button
@@ -818,6 +868,7 @@ export function ExitChecklistForm({
   onSaved,
   externalSaveTrigger,
   onRequestSave,
+  onRequestDataRefresh,
 }: Props) {
   const { data: session } = useSession()
 
@@ -842,6 +893,25 @@ export function ExitChecklistForm({
   const [handoverOption1Note, setHandoverOption1Note] = useState(
     initialData.handover?.option1Note ?? ""
   )
+  const [handoverOption1b, setHandoverOption1b] = useState(
+    initialData.handover?.option1b ?? false
+  )
+  const [handoverOption1bTarget, setHandoverOption1bTarget] = useState(
+    cleanPositionName(
+      initialData.handover?.option1bTarget,
+      initialData.handover?.option1bTargetPositionNum
+    )
+  )
+  const [
+    handoverOption1bTargetPositionNum,
+    setHandoverOption1bTargetPositionNum,
+  ] = useState(initialData.handover?.option1bTargetPositionNum ?? "")
+  const [
+    handoverOption1bTargetDepartment,
+    setHandoverOption1bTargetDepartment,
+  ] = useState(initialData.handover?.option1bTargetDepartment ?? "")
+  const [handoverOption1bTargetUnitName, setHandoverOption1bTargetUnitName] =
+    useState(initialData.handover?.option1bTargetUnitName ?? "")
   const [handoverOption2, setHandoverOption2] = useState(
     initialData.handover?.option2 ?? false
   )
@@ -869,10 +939,15 @@ export function ExitChecklistForm({
     HandoverRecipient[]
   >(initialData.handover?.handoverRecipients ?? [])
   const includeHandoverAgenda =
-    handoverOption1 || handoverOption2 || handoverOption3
+    handoverOption1 || handoverOption1b || handoverOption2 || handoverOption3
   const assetsComplete = noAssets || assets.length > 0
   const handoverChoiceReady =
     handoverOption1 ||
+    (handoverOption1b &&
+      Boolean(
+        handoverOption1bTarget.trim() ||
+          handoverOption1bTargetPositionNum.trim()
+      )) ||
     (handoverOption2 &&
       Boolean(
         handoverOption2Target.trim() || handoverOption2TargetPositionNum.trim()
@@ -884,7 +959,7 @@ export function ExitChecklistForm({
   const handoverSignBlockedReason = !includeHandoverAgenda
     ? "Nejdřív v sekci C vyberte způsob předání agendy."
     : !handoverChoiceReady
-      ? handoverOption2
+      ? handoverOption1b || handoverOption2
         ? "Nejdřív vyberte cílové funkční místo pro předání agendy."
         : !handoverOption3Reason.trim()
           ? "Nejdřív vyplňte důvod, proč agenda zatím zůstává na neobsazeném funkčním místě."
@@ -978,11 +1053,13 @@ export function ExitChecklistForm({
   const [spisovkaContacts, setSpisovkaContacts] = useState(
     initialData.spisovkaContacts ?? null
   )
+  const [dismissedSignatoryDefaults, setDismissedSignatoryDefaults] = useState(
+    initialData.dismissedSignatoryDefaults ?? []
+  )
+  const [unassignedAgenda, setUnassignedAgenda] = useState<string[]>([])
   const [employeeEmailOverride, setEmployeeEmailOverride] = useState<
     string | null
   >(initialData.employeeEmail ?? null)
-  const [managerLoading, setManagerLoading] = useState(false)
-  const [managerLoadError, setManagerLoadError] = useState<string | null>(null)
 
   const [newRecipientName, setNewRecipientName] = useState("")
   const [newRecipientEmail, setNewRecipientEmail] = useState("")
@@ -1033,7 +1110,7 @@ export function ExitChecklistForm({
     setPendingRevoke({ label, onConfirm })
   }
   const [pendingSaveAction, setPendingSaveAction] = useState<
-    (() => void) | null
+    (() => Promise<boolean>) | null
   >(null)
   const [pendingSaveIsLock, setPendingSaveIsLock] = useState(false)
 
@@ -1051,6 +1128,7 @@ export function ExitChecklistForm({
 
   const isInternalMode = mode === "internal"
   const isLocked = Boolean(lockedAt)
+  const legacyShape = Boolean(initialData.legacyShape)
   const resolvedOffboardingId = offboardingId ?? initialData.offboardingId
   const role = session?.user.role ?? "USER"
   const isAdmin = role === "ADMIN" || role === "HR" || role === "IT"
@@ -1157,6 +1235,22 @@ export function ExitChecklistForm({
     )
   }
 
+  function substituteBehalfLabelFor(
+    targetEmail: string | null | undefined,
+    roleKey?: "manager" | "sectionB" | "sectionC"
+  ): string | null {
+    if (!targetEmail) return null
+    const targetKeys = targetRecipientKeys(normalizeEmail(targetEmail), roleKey)
+    const match = signatureRecipients.find(
+      (recipient) =>
+        !recipient.revokedAt &&
+        Boolean(recipient.substituteForKey) &&
+        targetKeys.has(recipient.substituteForKey as string) &&
+        normalizeEmail(recipient.email) === currentUserEmailNormalized
+    )
+    return match?.behalfLabel ?? null
+  }
+
   const isManagerVisitor =
     !isInternalMode && isVisitorOrSubstituteFor(managerEmail, "manager")
 
@@ -1173,6 +1267,27 @@ export function ExitChecklistForm({
     !isInternalMode &&
     ((isManagerVisitor && !sectionCDivergedFromManager) ||
       isVisitorOrSubstituteFor(sectionCResponsible?.email, "sectionC"))
+
+  const currentUserIsManagerIdentity = isVisitorOrSubstituteFor(
+    managerEmail,
+    "manager"
+  )
+  const showEmployeeHighlight =
+    isEmployeeVisitor ||
+    (isInternalMode &&
+      Boolean(initialData.employeeEmail) &&
+      currentUserEmailNormalized === normalizeEmail(initialData.employeeEmail))
+  const showManagerHighlight =
+    isManagerVisitor || (isInternalMode && currentUserIsManagerIdentity)
+  const showSectionBHighlight =
+    isSectionBResponsibleVisitor ||
+    (isInternalMode &&
+      isVisitorOrSubstituteFor(sectionBResponsible?.email, "sectionB"))
+  const showSectionCHighlight =
+    isSectionCResponsibleVisitor ||
+    (isInternalMode &&
+      ((currentUserIsManagerIdentity && !sectionCDivergedFromManager) ||
+        isVisitorOrSubstituteFor(sectionCResponsible?.email, "sectionC")))
 
   const assetsSignedByOther =
     Boolean(signatures.issuer.signedAt) &&
@@ -1254,6 +1369,31 @@ export function ExitChecklistForm({
     })
   }, [handoverSendHistory])
 
+  const cleanHandoverOption1bTarget = useMemo(
+    () =>
+      cleanPositionName(
+        handoverOption1bTarget,
+        handoverOption1bTargetPositionNum
+      ),
+    [handoverOption1bTarget, handoverOption1bTargetPositionNum]
+  )
+
+  const selectedHandoverOption1bPositionLabel = useMemo(
+    () =>
+      formatHandoverPositionLabel(
+        handoverOption1bTargetPositionNum,
+        handoverOption1bTarget,
+        handoverOption1bTargetDepartment,
+        handoverOption1bTargetUnitName
+      ),
+    [
+      handoverOption1bTarget,
+      handoverOption1bTargetPositionNum,
+      handoverOption1bTargetDepartment,
+      handoverOption1bTargetUnitName,
+    ]
+  )
+
   const cleanHandoverOption2Target = useMemo(
     () =>
       cleanPositionName(
@@ -1314,6 +1454,22 @@ export function ExitChecklistForm({
     setConflictOfInterest(initialData.conflictOfInterest ?? null)
     setHandoverOption1(initialData.handover?.option1 ?? false)
     setHandoverOption1Note(initialData.handover?.option1Note ?? "")
+    setHandoverOption1b(initialData.handover?.option1b ?? false)
+    setHandoverOption1bTarget(
+      cleanPositionName(
+        initialData.handover?.option1bTarget,
+        initialData.handover?.option1bTargetPositionNum
+      )
+    )
+    setHandoverOption1bTargetPositionNum(
+      initialData.handover?.option1bTargetPositionNum ?? ""
+    )
+    setHandoverOption1bTargetDepartment(
+      initialData.handover?.option1bTargetDepartment ?? ""
+    )
+    setHandoverOption1bTargetUnitName(
+      initialData.handover?.option1bTargetUnitName ?? ""
+    )
     setHandoverOption2(initialData.handover?.option2 ?? false)
     setHandoverOption2Target(
       cleanPositionName(
@@ -1369,6 +1525,7 @@ export function ExitChecklistForm({
     setSectionCResponsible(initialData.sectionCResponsible ?? null)
     setKitt6OptionContact(initialData.kitt6OptionContact ?? null)
     setSpisovkaContacts(initialData.spisovkaContacts ?? null)
+    setDismissedSignatoryDefaults(initialData.dismissedSignatoryDefaults ?? [])
     markClean()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialDataIdentity])
@@ -1378,7 +1535,7 @@ export function ExitChecklistForm({
     if (externalSaveTrigger === lastSaveTrigger) return
     setLastSaveTrigger(externalSaveTrigger)
     if (!dirtyRef.current) return
-    requestSave(() => void handleSave(false))
+    requestSave(() => handleSave(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalSaveTrigger])
 
@@ -1393,56 +1550,6 @@ export function ExitChecklistForm({
       title,
       message,
     })
-  }
-
-  async function reloadManagerFromPosition() {
-    const positionNum = initialData.positionNum
-
-    if (!positionNum) return
-
-    setManagerLoading(true)
-    setManagerLoadError(null)
-
-    try {
-      const res = await fetch(
-        `/api/systemizace/superior?positionNum=${encodeURIComponent(positionNum)}`,
-        { cache: "no-store" }
-      )
-
-      if (!res.ok) {
-        setManagerLoadError("Vedoucího odboru se nepodařilo dohledat.")
-        return
-      }
-
-      const json = await res.json().catch(() => null)
-      const sup = json?.supervisor
-
-      if (!sup) {
-        setManagerLoadError("Vedoucího odboru se nepodařilo dohledat.")
-        return
-      }
-
-      const fullName = [sup.titleBefore, sup.name, sup.surname, sup.titleAfter]
-        .filter(Boolean)
-        .join(" ")
-        .trim()
-
-      if (!fullName) {
-        setManagerLoadError("Vedoucího odboru se nepodařilo dohledat.")
-        return
-      }
-
-      setManagerName(fullName)
-      setManagerEmail(sup.email ?? "")
-      setManagerPosition(sup.position ?? "")
-      setManagerDepartment(sup.department ?? "")
-      setManagerLoadError(null)
-      markDirty()
-    } catch {
-      setManagerLoadError("Nepodařilo se načíst vedoucího.")
-    } finally {
-      setManagerLoading(false)
-    }
   }
 
   function signHeaderSignature(key: HeaderSignatureKey) {
@@ -1904,6 +2011,11 @@ export function ExitChecklistForm({
             handover: {
               includeHandoverAgenda,
               option1: handoverOption1,
+              option1b: handoverOption1b,
+              option1bTarget: cleanHandoverOption1bTarget,
+              option1bTargetPositionNum: handoverOption1bTargetPositionNum,
+              option1bTargetDepartment: handoverOption1bTargetDepartment,
+              option1bTargetUnitName: handoverOption1bTargetUnitName,
               option2: handoverOption2,
               option2Target: cleanHandoverOption2Target,
               option2TargetPositionNum: handoverOption2TargetPositionNum,
@@ -2126,6 +2238,11 @@ export function ExitChecklistForm({
             includeHandoverAgenda,
             option1: handoverOption1,
             option1Note: handoverOption1Note,
+            option1b: handoverOption1b,
+            option1bTarget: cleanHandoverOption1bTarget,
+            option1bTargetPositionNum: handoverOption1bTargetPositionNum,
+            option1bTargetDepartment: handoverOption1bTargetDepartment,
+            option1bTargetUnitName: handoverOption1bTargetUnitName,
             option2: handoverOption2,
             option2Target: cleanHandoverOption2Target,
             option2TargetPositionNum: handoverOption2TargetPositionNum,
@@ -2181,6 +2298,22 @@ export function ExitChecklistForm({
         setHandoverEditedByHR(payload.data.handoverEditedByHR ?? null)
         setHandoverOption1(payload.data.handover?.option1 ?? false)
         setHandoverOption1Note(payload.data.handover?.option1Note ?? "")
+        setHandoverOption1b(payload.data.handover?.option1b ?? false)
+        setHandoverOption1bTarget(
+          cleanPositionName(
+            payload.data.handover?.option1bTarget,
+            payload.data.handover?.option1bTargetPositionNum
+          )
+        )
+        setHandoverOption1bTargetPositionNum(
+          payload.data.handover?.option1bTargetPositionNum ?? ""
+        )
+        setHandoverOption1bTargetDepartment(
+          payload.data.handover?.option1bTargetDepartment ?? ""
+        )
+        setHandoverOption1bTargetUnitName(
+          payload.data.handover?.option1bTargetUnitName ?? ""
+        )
         setHandoverOption2(payload.data.handover?.option2 ?? false)
         setHandoverOption2Target(
           cleanPositionName(
@@ -2650,7 +2783,7 @@ export function ExitChecklistForm({
 
   const ownRowKeys = useMemo(() => {
     const keys = new Set<string>()
-    if (isInternalMode || !currentUserEmailNormalized) return keys
+    if (!currentUserEmailNormalized) return keys
 
     EXIT_CHECKLIST_SIGNATORIES.forEach((signatory) => {
       if (
@@ -2679,12 +2812,20 @@ export function ExitChecklistForm({
       }
     })
 
+    if (currentUserIsManagerIdentity) {
+      keys.add("handoverProtocol")
+    }
+
     return keys
-  }, [isInternalMode, currentUserEmailNormalized, signatureRecipients])
+  }, [
+    currentUserEmailNormalized,
+    signatureRecipients,
+    currentUserIsManagerIdentity,
+  ])
 
   const ownRowSubstituteLabel = useMemo(() => {
     const map = new Map<string, string>()
-    if (isInternalMode || !currentUserEmailNormalized) return map
+    if (!currentUserEmailNormalized) return map
 
     signatureRecipients.forEach((recipient) => {
       if (
@@ -2698,8 +2839,16 @@ export function ExitChecklistForm({
       }
     })
 
+    if (!map.has("handoverProtocol")) {
+      const managerBehalfLabel = substituteBehalfLabelFor(
+        managerEmail,
+        "manager"
+      )
+      if (managerBehalfLabel) map.set("handoverProtocol", managerBehalfLabel)
+    }
+
     return map
-  }, [isInternalMode, currentUserEmailNormalized, signatureRecipients])
+  }, [currentUserEmailNormalized, signatureRecipients, managerEmail])
 
   const remainingOwnRowsCount = items.filter(
     (item) =>
@@ -2707,69 +2856,6 @@ export function ExitChecklistForm({
       !item.signedAt &&
       !signingDisabledKeys.includes(item.key)
   ).length
-
-  const remainingOwnRowObligations = items
-    .filter(
-      (item) =>
-        ownRowKeys.has(item.key) &&
-        !item.signedAt &&
-        !signingDisabledKeys.includes(item.key)
-    )
-    .map((item) => item.obligation)
-
-  const pendingObligationsForVisitor = useMemo(() => {
-    if (isInternalMode)
-      return { employee: [], manager: [], sectionB: [], sectionC: [] }
-
-    const employee: string[] = []
-    if (isEmployeeVisitor && !signatures.employee.signedAt) {
-      employee.push("Podpis zaměstnance v hlavičce formuláře")
-    }
-
-    const manager: string[] = []
-    if (isManagerVisitor) {
-      if (!signatures.manager.signedAt) {
-        manager.push("Podpis vedoucího odboru v hlavičce formuláře")
-      }
-      remainingOwnRowObligations.forEach((obligation) =>
-        manager.push(`Sekce A – ${obligation}`)
-      )
-      if (!handoverManagerSignature.signedAt) {
-        manager.push("Sekce C – vyplnění způsobu předání agendy a podpis")
-      }
-    }
-
-    const sectionB: string[] = []
-    if (isSectionBResponsibleVisitor) {
-      if (!assetsComplete || !signatures.issuer.signedAt) {
-        sectionB.push("Sekce B – vyplnění a podpis vyrovnání majetku")
-      }
-      if (!isManagerVisitor) {
-        remainingOwnRowObligations.forEach((obligation) =>
-          sectionB.push(`Sekce A – ${obligation}`)
-        )
-      }
-    }
-
-    const sectionC: string[] = []
-    if (isSectionCResponsibleVisitor && !isManagerVisitor) {
-      if (!handoverManagerSignature.signedAt) {
-        sectionC.push("Sekce C – vyplnění způsobu předání agendy a podpis")
-      }
-    }
-
-    return { employee, manager, sectionB, sectionC }
-  }, [
-    isInternalMode,
-    isEmployeeVisitor,
-    isManagerVisitor,
-    isSectionBResponsibleVisitor,
-    isSectionCResponsibleVisitor,
-    signatures,
-    handoverManagerSignature,
-    assetsComplete,
-    remainingOwnRowObligations,
-  ])
 
   function buildSaveSummary(): { sendLines: string[]; missingLines: string[] } {
     const sendLines: string[] = []
@@ -2853,7 +2939,7 @@ export function ExitChecklistForm({
       const managerMissing: string[] = []
 
       if (!signatures.manager?.signedAt) {
-        managerMissing.push("podpis v hlavičce formuláře")
+        managerMissing.push("podpis v patičce formuláře")
       }
 
       const handoverProtocolRow = items.find(
@@ -2879,7 +2965,7 @@ export function ExitChecklistForm({
     return { sendLines, missingLines }
   }
 
-  function requestSave(action: () => void, isLock = false) {
+  function requestSave(action: () => Promise<boolean>, isLock = false) {
     setPendingSaveIsLock(isLock)
     setPendingSaveAction(() => action)
   }
@@ -2935,6 +3021,11 @@ export function ExitChecklistForm({
       ...initialData.handover,
       includeHandoverAgenda,
       option1: handoverOption1,
+      option1b: handoverOption1b,
+      option1bTarget: cleanHandoverOption1bTarget,
+      option1bTargetPositionNum: handoverOption1bTargetPositionNum,
+      option1bTargetDepartment: handoverOption1bTargetDepartment,
+      option1bTargetUnitName: handoverOption1bTargetUnitName,
       option2: handoverOption2,
       option2Target: cleanHandoverOption2Target,
       option2TargetPositionNum: handoverOption2TargetPositionNum,
@@ -2946,6 +3037,32 @@ export function ExitChecklistForm({
     handoverManagerSignature,
     signatures,
   })
+
+  const liveAgenda = useMemo(
+    () =>
+      getCurrentUserExitChecklistAgenda(
+        {
+          ...initialData,
+          items,
+          signatures,
+          handoverManagerSignature,
+          managerEmail,
+          sectionBResponsible,
+          sectionCResponsible,
+        },
+        currentUserEmail
+      ),
+    [
+      initialData,
+      items,
+      signatures,
+      handoverManagerSignature,
+      managerEmail,
+      sectionBResponsible,
+      sectionCResponsible,
+      currentUserEmail,
+    ]
+  )
 
   const signedEmails = useMemo(() => {
     const emails = new Set<string>()
@@ -2967,6 +3084,49 @@ export function ExitChecklistForm({
     () => items.filter((item) => item.signedAt).map((item) => item.key),
     [items]
   )
+
+  const isRecipientInvited = (email?: string | null) => {
+    const normalized = email?.trim().toLowerCase()
+    if (!normalized) return false
+    return signatureRecipients.some(
+      (r) =>
+        !r.revokedAt &&
+        r.email.trim().toLowerCase() === normalized &&
+        r.invitedAt
+    )
+  }
+
+  const emptyAgendaLabels: string[] = []
+  if (!managerEmail.trim()) {
+    emptyAgendaLabels.push("Vedoucí odboru – chybí kontakt")
+  } else if (!isRecipientInvited(managerEmail)) {
+    emptyAgendaLabels.push("Vedoucí odboru – zatím nepozván k podpisu")
+  }
+  if (!sectionBResponsible?.email?.trim()) {
+    emptyAgendaLabels.push("Odpovědná osoba za sekci B – chybí kontakt")
+  } else if (!isRecipientInvited(sectionBResponsible.email)) {
+    emptyAgendaLabels.push(
+      "Odpovědná osoba za sekci B – zatím nepozvána k podpisu"
+    )
+  }
+  const sectionCEmail = sectionCResponsible?.email?.trim() || managerEmail
+  if (!sectionCEmail.trim()) {
+    emptyAgendaLabels.push(
+      "Odpovědná osoba za sekci C – předání agendy – chybí kontakt"
+    )
+  } else if (!isRecipientInvited(sectionCEmail)) {
+    emptyAgendaLabels.push(
+      "Odpovědná osoba za sekci C – předání agendy – zatím nepozvána k podpisu"
+    )
+  }
+  if (!kitt6OptionContact?.email?.trim())
+    emptyAgendaLabels.push("Kontakt KITT6 – chybí kontakt")
+  if (
+    !spisovkaContacts ||
+    spisovkaContacts.every((contact) => !contact?.email?.trim())
+  ) {
+    emptyAgendaLabels.push("Kontakt spisová služba – chybí kontakt")
+  }
 
   const isLockedBadge = isLocked ? (
     <Badge
@@ -3119,12 +3279,87 @@ export function ExitChecklistForm({
               </div>
             )}
 
+            {completion.doneSections.length > 0 && (
+              <div className="flex items-start gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
+                <CheckCircle className="mt-0.5 size-4 shrink-0" />
+                <div>
+                  <p className="font-medium">Již podepsáno / vyřízeno:</p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
+                    {completion.doneSections.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                    {items
+                      .filter(
+                        (item) => item.resolved === "YES" && item.signedAt
+                      )
+                      .map((item) => (
+                        <li key={item.key}>
+                          {item.obligation} ({item.organization})
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+
             {completion.missingSections.length > 0 && (
               <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                <span>
-                  Nedokončeno: {completion.missingSections.join(", ")}.
-                </span>
+                <div>
+                  <p className="font-medium">
+                    Zatím není podepsáno / vyplněno:
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
+                    {completion.missingSections.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            {items.some((item) => item.resolved === "NO") && (
+              <div className="space-y-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-100">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                  <span className="font-medium">
+                    Nesplněná agenda (odpověď „Ne“)
+                  </span>
+                </div>
+                <ul className="space-y-1.5 pl-6 text-xs">
+                  {items
+                    .filter((item) => item.resolved === "NO")
+                    .map((item) => (
+                      <li key={item.key} className="space-y-0.5">
+                        <div className="font-medium">
+                          {item.organization === "Vedoucí odboru" && managerName
+                            ? `Vedoucí odboru – ${managerName}`
+                            : item.organization}{" "}
+                          <span className="font-normal text-red-700 dark:text-red-400">
+                            – {item.obligation} –{" "}
+                            {item.signedAt
+                              ? `podepsáno dne ${format(new Date(item.signedAt), "d.M.yyyy HH:mm")}`
+                              : "nepodepsáno"}
+                          </span>
+                        </div>
+                        {item.note && (
+                          <div className="mt-0.5 max-h-24 overflow-y-auto rounded border border-red-200 bg-red-100/60 px-2 py-1 text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+                            <p className="whitespace-pre-wrap break-words">
+                              {item.note}
+                            </p>
+                          </div>
+                        )}
+                        {item.additionalNote && (
+                          <div className="mt-1 rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-orange-800 dark:border-orange-900/60 dark:bg-orange-950/30 dark:text-orange-300">
+                            <span className="font-medium">
+                              Dodatečně vyřízeno:
+                            </span>{" "}
+                            {item.additionalNote}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                </ul>
               </div>
             )}
 
@@ -3135,6 +3370,37 @@ export function ExitChecklistForm({
                   ? "Po uzamčení formuláře již nepůjde běžným uživatelům měnit."
                   : "Výstupní list můžete doplnit, podepsat a uložit pod svým přihlášeným účtem."}
             </div>
+
+            {(() => {
+              const mergedUnassignedAgenda = [
+                ...emptyAgendaLabels,
+                ...unassignedAgenda.filter(
+                  (label) =>
+                    label !== "Vedoucí odboru" &&
+                    label !== "Zaměstnanec (odcházející)"
+                ),
+              ]
+              return (
+                canInvite &&
+                initialData.signatureRecipientsSentAt &&
+                mergedUnassignedAgenda.length > 0 && (
+                  <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    <div>
+                      <p className="font-medium">
+                        Agenda bez přiřazené osoby – je potřeba ještě doplnit a
+                        odeslat pozvánky:
+                      </p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
+                        {mergedUnassignedAgenda.map((label) => (
+                          <li key={label}>{label}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                )
+              )
+            })()}
 
             <div className="flex flex-wrap items-center gap-2 border-t pt-4">
               {canInvite && resolvedOffboardingId && (
@@ -3165,6 +3431,11 @@ export function ExitChecklistForm({
                   sectionCResponsible={sectionCResponsible}
                   kitt6OptionContact={kitt6OptionContact}
                   spisovkaContacts={spisovkaContacts}
+                  dismissedSignatoryDefaults={dismissedSignatoryDefaults}
+                  onDismissedSignatoryDefaultsChange={
+                    setDismissedSignatoryDefaults
+                  }
+                  onUnassignedAgendaChange={setUnassignedAgenda}
                   onEmployeeChange={(value) =>
                     setEmployeeEmailOverride(value.email)
                   }
@@ -3179,6 +3450,7 @@ export function ExitChecklistForm({
                   onKitt6ContactChange={setKitt6OptionContact}
                   onSpisovkaContactsChange={setSpisovkaContacts}
                   onConflictOfInterestChange={setConflictOfInterest}
+                  onDataChanged={onRequestDataRefresh}
                 />
               )}
 
@@ -3229,8 +3501,8 @@ export function ExitChecklistForm({
                     size="sm"
                     className="bg-[#00847C] text-white hover:bg-[#0B6D73]"
                     onClick={() =>
-                      requestSave(
-                        () => void handleSave(false, { requestClose: true })
+                      requestSave(() =>
+                        handleSave(false, { requestClose: true })
                       )
                     }
                     disabled={saving}
@@ -3250,7 +3522,7 @@ export function ExitChecklistForm({
                       className="gap-1 bg-background"
                       onClick={() =>
                         requestSave(
-                          () => void handleSave(true, { requestClose: true }),
+                          () => handleSave(true, { requestClose: true }),
                           true
                         )
                       }
@@ -3365,157 +3637,20 @@ export function ExitChecklistForm({
         </CardHeader>
 
         <CardContent className="space-y-6 text-sm">
-          {!isInternalMode &&
-            isEmployeeVisitor &&
-            pendingObligationsForVisitor.employee.length > 0 && (
-              <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                <div>
-                  <p>
-                    Než bude moct být vyrovnání závazků elektronicky podepsáno,
-                    musíte fyzicky vrátit zapůjčený majetek, předat agendu a
-                    vyrovnat případné závazky. Podepsat můžete pouze svoje pole
-                    (Podpis zaměstnance) – ostatní pole a sekce vyplňují a
-                    podepisují ostatní zúčastnění.
-                  </p>
-                  <p className="mt-2 font-medium">Ještě zbývá podepsat:</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                    {pendingObligationsForVisitor.employee.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            )}
-
-          {!isInternalMode &&
-            isManagerVisitor &&
-            pendingObligationsForVisitor.manager.length > 0 && (
-              <div className="flex items-start gap-2 rounded-md border border-indigo-200 bg-indigo-100 px-3 py-2 text-sm text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-900/20 dark:text-indigo-100">
-                <Info className="mt-0.5 size-4 shrink-0" />
-                <div>
-                  <p>
-                    Jste vedoucí odboru u tohoto výstupního listu, nebo jste v
-                    zastoupení. Zkontrolujte prosím všechny sekce
-                    {!includeHandoverAgenda
-                      ? ", v sekci C vyberte způsob předání agendy"
-                      : ""}{" "}
-                    a podepište ji – bez vyplnění a podpisu zůstane výstupní
-                    list nekompletní.
-                  </p>
-                  <p className="mt-2 font-medium">Ještě zbývá podepsat:</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                    {pendingObligationsForVisitor.manager.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            )}
-
-          {!isInternalMode &&
-            isSectionBResponsibleVisitor &&
-            pendingObligationsForVisitor.sectionB.length > 0 && (
-              <div className="flex items-start gap-2 rounded-md border border-indigo-200 bg-indigo-100 px-3 py-2 text-sm text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-900/20 dark:text-indigo-100">
-                <Info className="mt-0.5 size-4 shrink-0" />
-                <div>
-                  <p>
-                    Jste odpovědná osoba za sekci B (vyrovnání majetku), nebo ji
-                    zastupujete. Prosím zkontrolujte a podepište vyrovnání
-                    majetku, dokud nebude vyplněné, bude výstupní list zůstávat
-                    nekompletní.
-                  </p>
-                  <p className="mt-2 font-medium">Ještě zbývá podepsat:</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                    {pendingObligationsForVisitor.sectionB.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            )}
-
-          {!isInternalMode &&
-            isSectionCResponsibleVisitor &&
-            !isManagerVisitor &&
-            pendingObligationsForVisitor.sectionC.length > 0 && (
-              <div className="flex items-start gap-2 rounded-md border border-indigo-200 bg-indigo-100 px-3 py-2 text-sm text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-900/20 dark:text-indigo-100">
-                <Info className="mt-0.5 size-4 shrink-0" />
-                <div>
-                  <p>
-                    Jste odpovědná osoba za sekci C (předávaná agenda), nebo ji
-                    zastupujete. Prosím vyberte způsob předání agendy a
-                    podepište sekci C, dokud nebude vyplněná a podepsaná, bude
-                    výstupní list zůstávat nekompletní.
-                  </p>
-                  <p className="mt-2 font-medium">Ještě zbývá podepsat:</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                    {pendingObligationsForVisitor.sectionC.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            )}
+          {!isInternalMode && isCurrentUserAuthorizedSigner && (
+            <ExitChecklistAgendaBanner agenda={liveAgenda} />
+          )}
 
           {!isInternalMode && !isCurrentUserAuthorizedSigner && (
             <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <span>
-                Nejste (nebo už nejste) v seznamu osob pozvaných k podpisu
-                tohoto výstupního listu, takže ho aktuálně nemůžete podepsat ani
-                upravovat. Obnovte prosím stránku – pokud si myslíte, že byste
-                mezi podepisujícími být měl(a), požádejte Personální oddělení o
-                přidání do seznamu příjemců.
+                Nejste v seznamu osob pozvaných k podpisu tohoto výstupního
+                listu, takže ho aktuálně nemůžete podepsat ani upravovat.
+                Obnovte prosím stránku – pokud si myslíte, že byste mezi
+                podepisujícími měli být, požádejte Personální oddělení o přidání
+                do seznamu příjemců.
               </span>
-            </div>
-          )}
-
-          {items.some((item) => item.resolved === "NO") && (
-            <div className="space-y-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-red-900 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-100">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                <span className="font-medium">
-                  Nesplněná agenda (odpověď „Ne“)
-                </span>
-              </div>
-              <ul className="space-y-1.5 pl-6 text-xs">
-                {items
-                  .filter((item) => item.resolved === "NO")
-                  .map((item) => (
-                    <li key={item.key}>
-                      <span className="font-medium">{item.obligation}</span>{" "}
-                      <span className="text-red-700 dark:text-red-400">
-                        ({item.organization})
-                      </span>
-                      {item.signedAt ? (
-                        <span className="text-red-700 dark:text-red-400">
-                          {" "}
-                          · {item.signedByName} ·{" "}
-                          {format(new Date(item.signedAt), "d.M.yyyy HH:mm")}
-                        </span>
-                      ) : (
-                        <span className="text-red-700 dark:text-red-400">
-                          {" "}
-                          · nepodepsáno
-                        </span>
-                      )}
-                      {item.note && (
-                        <div className="mt-0.5 text-red-800 dark:text-red-300">
-                          {item.note}
-                        </div>
-                      )}
-                      {item.additionalNote && (
-                        <div className="mt-1 rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-orange-800 dark:border-orange-900/60 dark:bg-orange-950/30 dark:text-orange-300">
-                          <span className="font-medium">
-                            Dodatečně vyřízeno:
-                          </span>{" "}
-                          {item.additionalNote}
-                        </div>
-                      )}
-                    </li>
-                  ))}
-              </ul>
             </div>
           )}
 
@@ -3541,7 +3676,13 @@ export function ExitChecklistForm({
           </div>
 
           {isInternalMode && (
-            <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+            <div
+              className={`flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm ${
+                conflictOfInterest === null
+                  ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+              }`}
+            >
               <span>
                 Střet zájmů:{" "}
                 {conflictOfInterest === true
@@ -3557,265 +3698,6 @@ export function ExitChecklistForm({
               )}
             </div>
           )}
-
-          <div className="grid items-stretch gap-4 border-t pt-4 md:grid-cols-2">
-            <HeaderSignatureBlock
-              label="Podpis zaměstnance"
-              identityName={initialData.employeeName}
-              identityEmail={initialData.employeeEmail}
-              identityPosition={initialData.positionName ?? null}
-              identityDepartment={
-                [initialData.department, initialData.unitName]
-                  .filter(Boolean)
-                  .join(" – ") || null
-              }
-              value={signatures.employee}
-              isLocked={isLocked}
-              isAdmin={canOverrideOthersSignature}
-              currentUserName={currentUserName}
-              currentUserEmail={currentUserEmail}
-              interactive={isInternalMode || isEmployeeVisitor}
-              highlighted={isEmployeeVisitor}
-              onSign={() => signHeaderSignature("employee")}
-              onRevoke={() =>
-                requestRevoke("podpis zaměstnance", () =>
-                  revokeHeaderSignature("employee")
-                )
-              }
-            />
-
-            <div
-              className={`flex flex-col rounded-md border bg-background p-3 ${
-                isEmployeeVisitor ? "opacity-60" : ""
-              } ${
-                isManagerVisitor
-                  ? isSubstituteVisitorFor(managerEmail, "manager")
-                    ? "border-purple-200 bg-purple-50/40 dark:border-purple-900/60 dark:bg-purple-950/30"
-                    : "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/30"
-                  : ""
-              }`}
-              style={{ minHeight: "130px" }}
-            >
-              <div className="mb-2 flex items-center gap-2">
-                <Label className="text-sm font-medium">
-                  Podpis vedoucího odboru
-                </Label>
-                {isManagerVisitor &&
-                  (isSubstituteVisitorFor(managerEmail, "manager") ? (
-                    <Badge
-                      variant="outline"
-                      className="shrink-0 border-purple-200 bg-purple-50 text-[10px] text-purple-800 dark:border-purple-900/60 dark:bg-purple-950/30 dark:text-purple-300"
-                    >
-                      Zástup – vaše pole
-                    </Badge>
-                  ) : (
-                    <Badge
-                      variant="outline"
-                      className="shrink-0 border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
-                    >
-                      Vaše pole
-                    </Badge>
-                  ))}
-              </div>
-
-              {isInternalMode && !isLocked && (
-                <div className="mb-2 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label className="text-xs text-muted-foreground">
-                      Vybrat vedoucího z eOSu
-                    </Label>
-
-                    {initialData.positionNum && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 gap-1 text-xs"
-                        onClick={() => void reloadManagerFromPosition()}
-                        disabled={managerLoading}
-                      >
-                        <RefreshCcw
-                          className={`size-3 ${
-                            managerLoading ? "animate-spin" : ""
-                          }`}
-                        />
-                        {managerLoading ? "Načítám…" : "Načíst dle pozice"}
-                      </Button>
-                    )}
-                  </div>
-
-                  {managerLoadError && (
-                    <p className="text-xs text-amber-600 dark:text-amber-400">
-                      {managerLoadError}
-                    </p>
-                  )}
-
-                  <PersonLookupCombobox
-                    variant="button"
-                    valueName={managerName || undefined}
-                    valueEmail={managerEmail || undefined}
-                    placeholder="Vyhledejte vedoucího v eOSu…"
-                    excludeActiveOffboardings={false}
-                    onSelect={(employee) => {
-                      setManagerName(buildPersonFullName(employee))
-                      setManagerEmail(employee.email ?? "")
-                      setManagerPosition(employee.positionName ?? "")
-                      setManagerDepartment(employee.department ?? "")
-                      setManagerLoadError(null)
-                      markDirty()
-                    }}
-                  />
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <Input
-                        value={managerName}
-                        onChange={(event) => {
-                          setManagerName(event.target.value)
-                          markDirty()
-                        }}
-                        placeholder="Jméno a příjmení vedoucího (lze vyplnit i ručně)"
-                        className="h-8 text-xs"
-                      />
-                      {managerName && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setManagerName("")
-                            setManagerEmail("")
-                            setManagerPosition("")
-                            setManagerDepartment("")
-                            markDirty()
-                          }}
-                          className="shrink-0 text-muted-foreground hover:text-foreground"
-                          title="Vymazat vedoucího"
-                        >
-                          <X className="size-4" />
-                        </button>
-                      )}
-                    </div>
-                    <Input
-                      type="email"
-                      value={managerEmail}
-                      onChange={(event) => {
-                        setManagerEmail(event.target.value)
-                        markDirty()
-                      }}
-                      placeholder="E-mail vedoucího"
-                      className="h-8 text-xs"
-                    />
-                    <Input
-                      value={managerPosition}
-                      onChange={(event) => {
-                        setManagerPosition(event.target.value)
-                        markDirty()
-                      }}
-                      placeholder="Funkce vedoucího (lze vyplnit i ručně)"
-                      className="h-8 text-xs"
-                    />
-                    <Input
-                      value={managerDepartment}
-                      onChange={(event) => {
-                        setManagerDepartment(event.target.value)
-                        markDirty()
-                      }}
-                      placeholder="Odbor/oddělení vedoucího (lze vyplnit i ručně)"
-                      className="h-8 text-xs"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {(isLocked || !isInternalMode) && managerName && (
-                <div className="mb-2 rounded-md bg-muted/50 px-3 py-2 text-xs">
-                  <div className="font-semibold text-foreground">
-                    {managerName}
-                  </div>
-                  {managerEmail && (
-                    <div className="text-muted-foreground">{managerEmail}</div>
-                  )}
-                </div>
-              )}
-
-              <div style={{ minHeight: "52px" }} className="flex-1">
-                {signatures.manager.signedAt ? (
-                  <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
-                    <div className="font-semibold text-foreground">
-                      {signatures.manager.signedByName ?? "Podepsáno"}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      Elektronicky podepsáno
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {format(
-                        new Date(signatures.manager.signedAt),
-                        "d.M.yyyy HH:mm"
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-                    Nepodepsáno
-                  </div>
-                )}
-              </div>
-
-              <div
-                className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-[168px_168px]"
-                style={{ minHeight: "70px" }}
-              >
-                {!isLocked &&
-                  (isInternalMode || isManagerVisitor) &&
-                  !isEmployeeVisitor &&
-                  !signatures.manager.signedAt &&
-                  Boolean(currentUserName || currentUserEmail) && (
-                    <>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-8 w-full justify-start gap-1 whitespace-nowrap text-xs"
-                        onClick={() => signHeaderSignature("manager")}
-                      >
-                        <Check className="size-3 shrink-0" /> Podepsat
-                      </Button>
-
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        className="h-8 w-full justify-start gap-1 whitespace-nowrap text-xs text-muted-foreground"
-                        onClick={() => signHeaderSignatureBehalf("manager")}
-                      >
-                        <Check className="size-3 shrink-0" /> Podepsat v
-                        zastoupení
-                      </Button>
-                    </>
-                  )}
-
-                {!isLocked &&
-                  !isEmployeeVisitor &&
-                  signatures.manager.signedAt &&
-                  (canOverrideOthersSignature ||
-                    normalizeEmail(signatures.manager.signedByEmail) ===
-                      currentUserEmailNormalized) && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 w-full justify-start gap-1 whitespace-nowrap text-xs text-muted-foreground"
-                      onClick={() =>
-                        requestRevoke("podpis vedoucího odboru", () =>
-                          revokeHeaderSignature("manager")
-                        )
-                      }
-                    >
-                      <Undo2 className="size-3" /> Zrušit podpis
-                    </Button>
-                  )}
-              </div>
-            </div>
-          </div>
         </CardContent>
       </Card>
 
@@ -3861,17 +3743,18 @@ export function ExitChecklistForm({
                           onClick={() => signAllOwnRows(false)}
                         >
                           <Check className="size-3 shrink-0" />
-                          Podepsat všechny své řádky ({unsignedOwnCount})
+                          Podepsat veškerou svojí agendu ({unsignedOwnCount})
                         </Button>
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 gap-1 border-emerald-300 bg-emerald-50 text-xs text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300"
+                          className="h-8 gap-1 border-emerald-300 bg-white text-xs dark:border-emerald-700 dark:bg-background"
                           onClick={() => signAllOwnRows(true)}
                         >
                           <Check className="size-3 shrink-0" />
-                          Podepsat všechny v zastoupení ({unsignedOwnCount})
+                          Podepsat veškerou svojí agendu v zástupu (
+                          {unsignedOwnCount})
                         </Button>
                       </>
                     )}
@@ -3880,7 +3763,7 @@ export function ExitChecklistForm({
                         type="button"
                         size="sm"
                         variant="ghost"
-                        className="h-8 gap-1 text-xs text-muted-foreground"
+                        className="h-8 gap-1 text-xs text-red-600 dark:text-red-400"
                         onClick={() =>
                           requestRevoke(
                             `všech vašich podepsaných položek (${signedOwnCount})`,
@@ -3946,7 +3829,7 @@ export function ExitChecklistForm({
                         ? "bg-orange-50/70 dark:bg-orange-950/30"
                         : "bg-red-50/70 dark:bg-red-950/30"
                       : isOwnRow
-                        ? "bg-emerald-50/40 dark:bg-emerald-950/30"
+                        ? "border-l-4 border-emerald-400 bg-emerald-50/40 dark:border-emerald-600 dark:bg-emerald-950/30"
                         : ""
                   }`}
                 >
@@ -4093,10 +3976,10 @@ export function ExitChecklistForm({
                         ref={(el) => {
                           if (el) {
                             el.style.height = "auto"
-                            el.style.height = `${el.scrollHeight}px`
+                            el.style.height = `${Math.min(el.scrollHeight, 96)}px`
                           }
                         }}
-                        className={`min-h-[28px] resize-none overflow-hidden bg-background py-1 text-[11px] leading-4 ${getNoteBorderClass(
+                        className={`max-h-24 min-h-[28px] w-full resize-y overflow-y-auto bg-background py-1 text-[11px] leading-4 ${getNoteBorderClass(
                           item.resolved,
                           item.note
                         )}`}
@@ -4111,7 +3994,7 @@ export function ExitChecklistForm({
 
                   {!resolutionEditable && item.note && (
                     <p
-                      className={`whitespace-pre-wrap break-words rounded-md border bg-white px-2 py-1 text-[11px] leading-snug text-muted-foreground dark:bg-background ${
+                      className={`max-h-24 overflow-y-auto whitespace-pre-wrap break-words rounded-md border bg-white px-2 py-1 text-[11px] leading-snug text-muted-foreground dark:bg-background ${
                         getNoteBorderClass(item.resolved, item.note) ||
                         "border-border/60"
                       }`}
@@ -4127,8 +4010,11 @@ export function ExitChecklistForm({
                       </span>
                       <span className="text-muted-foreground">
                         {" "}
-                        · Elektronicky podepsáno · {signedAtDate}
+                        · {signedAtDate}
                       </span>
+                      <div className="text-[10px] text-muted-foreground">
+                        {SIGNATURE_SIGNED_NOTE}
+                      </div>
                     </div>
                   )}
 
@@ -4151,7 +4037,7 @@ export function ExitChecklistForm({
           </div>
 
           <div className="hidden overflow-x-auto lg:block">
-            <Table className="w-full min-w-[720px] table-fixed">
+            <Table className="w-full min-w-[560px] table-fixed">
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-1/5 py-2">
@@ -4221,6 +4107,10 @@ export function ExitChecklistForm({
                       : isOwnRow
                         ? "bg-emerald-50/40 dark:bg-emerald-950/30"
                         : ""
+                  const ownRowBorderClass =
+                    isOwnRow && item.resolved !== "NO"
+                      ? "border-l-4 border-emerald-400 dark:border-emerald-600"
+                      : ""
 
                   return (
                     <TableRow
@@ -4229,7 +4119,7 @@ export function ExitChecklistForm({
                       style={{ minHeight: "76px" }}
                     >
                       <TableCell
-                        className={`w-1/5 py-2 align-middle text-xs ${rowTintClass}`}
+                        className={`w-1/5 py-2 align-middle text-xs ${rowTintClass} ${ownRowBorderClass}`}
                       >
                         <div className="flex flex-col items-start gap-1">
                           {isOwnRow &&
@@ -4325,10 +4215,10 @@ export function ExitChecklistForm({
                               ref={(el) => {
                                 if (el) {
                                   el.style.height = "auto"
-                                  el.style.height = `${el.scrollHeight}px`
+                                  el.style.height = `${Math.min(el.scrollHeight, 120)}px`
                                 }
                               }}
-                              className={`min-h-[44px] w-full resize-none overflow-hidden rounded-md border border-input bg-background px-2 py-1.5 text-left text-xs leading-snug shadow-sm ${getNoteBorderClass(
+                              className={`max-h-[120px] min-h-[44px] w-full resize-y overflow-y-auto rounded-md border border-input bg-background px-2 py-1.5 text-left text-xs leading-snug shadow-sm ${getNoteBorderClass(
                                 item.resolved,
                                 item.note
                               )}`}
@@ -4343,7 +4233,7 @@ export function ExitChecklistForm({
 
                         {!resolutionEditable && item.note && (
                           <p
-                            className={`whitespace-pre-wrap break-words rounded-md border bg-white px-2 py-1 text-left text-[10px] leading-snug text-muted-foreground dark:bg-background ${
+                            className={`max-h-[120px] overflow-y-auto whitespace-pre-wrap break-words rounded-md border bg-white px-2 py-1 text-left text-[10px] leading-snug text-muted-foreground dark:bg-background ${
                               getNoteBorderClass(item.resolved, item.note) ||
                               "border-border/60"
                             }`}
@@ -4403,10 +4293,34 @@ export function ExitChecklistForm({
         </CardContent>
       </Card>
 
-      <Card className="bg-amber-50 dark:bg-amber-950/30">
+      <Card
+        className={`bg-amber-50 dark:bg-amber-950/30 ${
+          showSectionBHighlight
+            ? isSubstituteVisitorFor(sectionBResponsible?.email, "sectionB")
+              ? "border-2 border-purple-400 dark:border-purple-500"
+              : "border-2 border-emerald-400 dark:border-emerald-500"
+            : ""
+        }`}
+      >
         <CardHeader>
-          <CardTitle className="text-base">
-            B. Výpis z osobní karty zaměstnance o zapůjčení movitého majetku
+          <CardTitle className="flex items-center justify-between text-base">
+            <span>
+              B. Výpis z osobní karty zaměstnance o zapůjčení movitého majetku
+            </span>
+            {showSectionBHighlight && (
+              <Badge
+                variant="outline"
+                className={`shrink-0 text-[10px] font-semibold text-white ${
+                  isSubstituteVisitorFor(sectionBResponsible?.email, "sectionB")
+                    ? "border-purple-500 bg-purple-500 dark:border-purple-500 dark:bg-purple-600"
+                    : "border-emerald-500 bg-emerald-500 dark:border-emerald-500 dark:bg-emerald-600"
+                }`}
+              >
+                {isSubstituteVisitorFor(sectionBResponsible?.email, "sectionB")
+                  ? "Zástup – vaše agenda"
+                  : "Vaše agenda"}
+              </Badge>
+            )}
           </CardTitle>
         </CardHeader>
 
@@ -4468,7 +4382,10 @@ export function ExitChecklistForm({
             )}
 
             {assets.map((asset, index) => (
-              <div key={asset.id} className="rounded-md border p-3">
+              <div
+                key={asset.id}
+                className="rounded-md border bg-white p-3 dark:bg-background"
+              >
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-muted-foreground">
                     Položka {index + 1}
@@ -4536,7 +4453,7 @@ export function ExitChecklistForm({
             ))}
           </div>
 
-          <div className="hidden sm:block">
+          <div className="hidden rounded-md border bg-white p-1 dark:bg-background sm:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -4570,7 +4487,9 @@ export function ExitChecklistForm({
                           className="bg-background"
                         />
                       ) : (
-                        <span>{asset.subject}</span>
+                        <span className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+                          {asset.subject || "—"}
+                        </span>
                       )}
                     </TableCell>
                     <TableCell>
@@ -4588,7 +4507,9 @@ export function ExitChecklistForm({
                           className="bg-background"
                         />
                       ) : (
-                        <span>{asset.inventoryNumber}</span>
+                        <span className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+                          {asset.inventoryNumber || "—"}
+                        </span>
                       )}
                     </TableCell>
                     <TableCell className="text-right">
@@ -4639,15 +4560,19 @@ export function ExitChecklistForm({
           <div className="border-t pt-4">
             <HeaderSignatureBlock
               label="Za Odbor služeb potvrzuje správnost Výpisu"
+              identityName={sectionBResponsible?.name || null}
+              identityEmail={sectionBResponsible?.email || null}
+              identityPosition={sectionBResponsible?.position || null}
+              identityDepartment={sectionBResponsible?.department || null}
               value={signatures.issuer}
               isLocked={isLocked}
               isAdmin={canOverrideOthersSignature}
               interactive={isInternalMode || isSectionBResponsibleVisitor}
-              highlighted={isSectionBResponsibleVisitor}
+              highlighted={showSectionBHighlight}
               highlightLabel={
                 isSubstituteVisitorFor(sectionBResponsible?.email, "sectionB")
-                  ? "Zástup – vaše pole"
-                  : "Vaše pole"
+                  ? "Zástup – vaše agenda"
+                  : "Vaše agenda"
               }
               signDisabledReason={
                 !assetsComplete
@@ -4668,19 +4593,49 @@ export function ExitChecklistForm({
         </CardContent>
       </Card>
 
-      <Card className="bg-purple-50 dark:bg-purple-950/30">
+      <Card
+        className={`bg-purple-50 dark:bg-purple-950/30 ${
+          showSectionCHighlight
+            ? isSubstituteVisitorFor(managerEmail, "manager") ||
+              isSubstituteVisitorFor(sectionCResponsible?.email, "sectionC")
+              ? "border-2 border-purple-400 dark:border-purple-500"
+              : "border-2 border-emerald-400 dark:border-emerald-500"
+            : ""
+        }`}
+      >
         <CardHeader>
           <CardTitle className="flex items-center justify-between text-base">
             <span>C. Předávaná agenda</span>
 
-            {includeHandoverAgenda && (
-              <Badge
-                variant="outline"
-                className="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
-              >
-                Vybráno
-              </Badge>
-            )}
+            <div className="flex items-center gap-2">
+              {includeHandoverAgenda && (
+                <Badge
+                  variant="outline"
+                  className="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                >
+                  Vybráno
+                </Badge>
+              )}
+              {showSectionCHighlight && (
+                <Badge
+                  variant="outline"
+                  className={`shrink-0 text-[10px] font-semibold text-white ${
+                    isSubstituteVisitorFor(managerEmail, "manager") ||
+                    isSubstituteVisitorFor(
+                      sectionCResponsible?.email,
+                      "sectionC"
+                    )
+                      ? "border-purple-500 bg-purple-500 dark:border-purple-500 dark:bg-purple-600"
+                      : "border-emerald-500 bg-emerald-500 dark:border-emerald-500 dark:bg-emerald-600"
+                  }`}
+                >
+                  {isSubstituteVisitorFor(managerEmail, "manager") ||
+                  isSubstituteVisitorFor(sectionCResponsible?.email, "sectionC")
+                    ? "Zástup – vaše agenda"
+                    : "Vaše agenda"}
+                </Badge>
+              )}
+            </div>
           </CardTitle>
         </CardHeader>
 
@@ -4723,6 +4678,11 @@ export function ExitChecklistForm({
                   setHandoverOption1(next)
 
                   if (next) {
+                    setHandoverOption1b(false)
+                    setHandoverOption1bTarget("")
+                    setHandoverOption1bTargetPositionNum("")
+                    setHandoverOption1bTargetDepartment("")
+                    setHandoverOption1bTargetUnitName("")
                     setHandoverOption2(false)
                     setHandoverOption2Target("")
                     setHandoverOption2TargetPositionNum("")
@@ -4747,8 +4707,9 @@ export function ExitChecklistForm({
                   handoverFieldsLocked ? "cursor-default" : "cursor-pointer"
                 }`}
               >
-                Předáno zaměstnancem do spisovny v e-spise nebo předáno na jiné
-                funkční místo
+                {legacyShape
+                  ? "Předáno zaměstnancem do spisovny v e-spise nebo předáno na jiné funkční místo"
+                  : "Předáno zaměstnancem do spisovny v e-spise"}
               </Label>
             </div>
 
@@ -4768,6 +4729,99 @@ export function ExitChecklistForm({
               </div>
             )}
 
+            {!legacyShape && (
+              <div className="space-y-2">
+                <div className="flex items-start gap-3">
+                  <Checkbox
+                    id="handover1b"
+                    className="bg-background"
+                    checked={handoverOption1b}
+                    onCheckedChange={(checked) => {
+                      const next = Boolean(checked)
+                      setHandoverOption1b(next)
+
+                      if (next) {
+                        setHandoverOption1(false)
+                        setHandoverOption1Note("")
+                        setHandoverOption2(false)
+                        setHandoverOption2Target("")
+                        setHandoverOption2TargetPositionNum("")
+                        setHandoverOption2TargetDepartment("")
+                        setHandoverOption2TargetUnitName("")
+                        setHandoverOption3(false)
+                        setHandoverOption3Reason("")
+                        setResponsibleParty(null)
+                        setHandoverRecipients([])
+                      } else {
+                        setHandoverOption1bTarget("")
+                        setHandoverOption1bTargetPositionNum("")
+                        setHandoverOption1bTargetDepartment("")
+                        setHandoverOption1bTargetUnitName("")
+                      }
+
+                      markHandoverHrEdit()
+                      markDirty()
+                    }}
+                    disabled={handoverFieldsLocked}
+                  />
+                  <Label
+                    htmlFor="handover1b"
+                    className={`text-sm ${
+                      handoverFieldsLocked ? "cursor-default" : "cursor-pointer"
+                    }`}
+                  >
+                    Předáno na jiné funkční místo
+                  </Label>
+                </div>
+
+                {handoverOption1b && (
+                  <div className="ml-7 space-y-2">
+                    <PositionCombobox<PositionSearchItem>
+                      positions={[]}
+                      showOccupantInfo={false}
+                      disabled={handoverFieldsLocked}
+                      popoverClassName="w-[420px] p-0"
+                      onSelect={(position) => {
+                        setHandoverOption1bTargetPositionNum(position.num)
+                        setHandoverOption1bTarget(position.name)
+                        setHandoverOption1bTargetDepartment(
+                          position.dept_name ?? ""
+                        )
+                        setHandoverOption1bTargetUnitName(
+                          position.unit_name ?? ""
+                        )
+                        markHandoverHrEdit()
+                        markDirty()
+                      }}
+                      trigger={() => (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full justify-between bg-background"
+                          disabled={handoverFieldsLocked}
+                        >
+                          <span className="truncate">
+                            {selectedHandoverOption1bPositionLabel ||
+                              "Vyberte funkční místo ze systemizace"}
+                          </span>
+                          <ChevronDown className="ml-2 size-4 opacity-60" />
+                        </Button>
+                      )}
+                    />
+
+                    {selectedHandoverOption1bPositionLabel && (
+                      <p className="text-xs text-muted-foreground">
+                        Vybrané funkční místo:{" "}
+                        <span className="font-medium">
+                          {selectedHandoverOption1bPositionLabel}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="space-y-2">
               <div className="flex items-start gap-3">
                 <Checkbox
@@ -4781,6 +4835,11 @@ export function ExitChecklistForm({
                     if (next) {
                       setHandoverOption1(false)
                       setHandoverOption1Note("")
+                      setHandoverOption1b(false)
+                      setHandoverOption1bTarget("")
+                      setHandoverOption1bTargetPositionNum("")
+                      setHandoverOption1bTargetDepartment("")
+                      setHandoverOption1bTargetUnitName("")
                       setHandoverOption3(false)
                       setHandoverOption3Reason("")
                       setResponsibleParty(null)
@@ -4865,6 +4924,11 @@ export function ExitChecklistForm({
                     if (next) {
                       setHandoverOption1(false)
                       setHandoverOption1Note("")
+                      setHandoverOption1b(false)
+                      setHandoverOption1bTarget("")
+                      setHandoverOption1bTargetPositionNum("")
+                      setHandoverOption1bTargetDepartment("")
+                      setHandoverOption1bTargetUnitName("")
                       setHandoverOption2(false)
                       setHandoverOption2Target("")
                       setHandoverOption2TargetPositionNum("")
@@ -5199,14 +5263,14 @@ export function ExitChecklistForm({
           <div className="border-t pt-4">
             <div
               className={`flex flex-col rounded-md border bg-background p-3 ${
-                isSectionCResponsibleVisitor
+                showSectionCHighlight
                   ? isSubstituteVisitorFor(managerEmail, "manager") ||
                     isSubstituteVisitorFor(
                       sectionCResponsible?.email,
                       "sectionC"
                     )
-                    ? "border-purple-200 bg-purple-50/40 dark:border-purple-900/60 dark:bg-purple-950/30"
-                    : "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/30"
+                    ? "border-2 border-purple-400 dark:border-purple-500"
+                    : "border-2 border-emerald-400 dark:border-emerald-500"
                   : ""
               }`}
               style={{ minHeight: "110px" }}
@@ -5214,13 +5278,8 @@ export function ExitChecklistForm({
               <div className="mb-2 flex items-center gap-2">
                 <Label className="text-sm font-medium">
                   Způsob předání agendy potvrzuje — Vedoucí odboru
-                  {managerName && (
-                    <span className="ml-2 font-semibold text-foreground">
-                      {managerName}
-                    </span>
-                  )}
                 </Label>
-                {isSectionCResponsibleVisitor &&
+                {showSectionCHighlight &&
                   (isSubstituteVisitorFor(managerEmail, "manager") ||
                   isSubstituteVisitorFor(
                     sectionCResponsible?.email,
@@ -5228,19 +5287,42 @@ export function ExitChecklistForm({
                   ) ? (
                     <Badge
                       variant="outline"
-                      className="shrink-0 border-purple-200 bg-purple-50 text-[10px] text-purple-800 dark:border-purple-900/60 dark:bg-purple-950/30 dark:text-purple-300"
+                      className="shrink-0 border-purple-500 bg-purple-500 text-[10px] font-semibold text-white dark:border-purple-500 dark:bg-purple-600"
                     >
-                      Zástup – vaše pole
+                      Zástup – vaše agenda
                     </Badge>
                   ) : (
                     <Badge
                       variant="outline"
-                      className="shrink-0 border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300"
+                      className="shrink-0 border-emerald-500 bg-emerald-500 text-[10px] font-semibold text-white dark:border-emerald-500 dark:bg-emerald-600"
                     >
-                      Vaše pole
+                      Vaše agenda
                     </Badge>
                   ))}
               </div>
+
+              {(sectionCResponsible?.name || managerName) && (
+                <div className="mb-2 rounded-md bg-muted/50 px-3 py-2 text-xs">
+                  <div className="font-semibold text-foreground">
+                    {sectionCResponsible?.name || managerName}
+                  </div>
+                  {(sectionCResponsible?.email || managerEmail) && (
+                    <div className="text-muted-foreground">
+                      {sectionCResponsible?.email || managerEmail}
+                    </div>
+                  )}
+                  {(sectionCResponsible?.position || managerPosition) && (
+                    <div className="text-muted-foreground">
+                      {sectionCResponsible?.position || managerPosition}
+                    </div>
+                  )}
+                  {(sectionCResponsible?.department || managerDepartment) && (
+                    <div className="text-muted-foreground">
+                      {sectionCResponsible?.department || managerDepartment}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div style={{ minHeight: "52px" }} className="flex-1">
                 {handoverManagerSignature.signedAt ? (
@@ -5249,13 +5331,13 @@ export function ExitChecklistForm({
                       {handoverManagerSignature.signedByName ?? "Podepsáno"}
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      Elektronicky podepsáno
-                    </div>
-                    <div className="text-xs text-muted-foreground">
                       {format(
                         new Date(handoverManagerSignature.signedAt),
                         "d.M.yyyy HH:mm"
                       )}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {SIGNATURE_SIGNED_NOTE}
                     </div>
                   </div>
                 ) : (
@@ -5272,10 +5354,7 @@ export function ExitChecklistForm({
                     (canOverrideOthersSignature ||
                       normalizeEmail(handoverManagerSignature.signedByEmail) ===
                         currentUserEmailNormalized))) && (
-                  <div
-                    className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-[168px_168px]"
-                    style={{ minHeight: "70px" }}
-                  >
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     {(isInternalMode || isManagerVisitor) &&
                       !handoverManagerSignature.signedAt &&
                       Boolean(currentUserName || currentUserEmail) && (
@@ -5283,8 +5362,7 @@ export function ExitChecklistForm({
                           <Button
                             type="button"
                             size="sm"
-                            variant="outline"
-                            className="h-8 w-full justify-start gap-1 whitespace-nowrap text-xs"
+                            className="justify-center gap-1.5 whitespace-nowrap bg-[#00847C] text-sm font-medium text-white hover:bg-[#0B6D73]"
                             onClick={() => signHandoverManagerSignature(false)}
                             disabled={!handoverSignReady}
                             title={
@@ -5293,14 +5371,14 @@ export function ExitChecklistForm({
                                 : undefined
                             }
                           >
-                            <Check className="size-3 shrink-0" /> Podepsat
+                            <Check className="size-3.5 shrink-0" /> Podepsat
                           </Button>
 
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="h-8 w-full justify-start gap-1 whitespace-nowrap text-xs text-muted-foreground"
+                            className="justify-center gap-1.5 whitespace-nowrap border-[#00847C] text-sm font-medium text-[#00847C] hover:bg-[#00847C]/10"
                             onClick={() => signHandoverManagerSignature(true)}
                             disabled={!handoverSignReady}
                             title={
@@ -5309,7 +5387,7 @@ export function ExitChecklistForm({
                                 : undefined
                             }
                           >
-                            <Check className="size-3 shrink-0" /> Podepsat v
+                            <Check className="size-3.5 shrink-0" /> Podepsat v
                             zastoupení
                           </Button>
                         </>
@@ -5324,7 +5402,7 @@ export function ExitChecklistForm({
                           type="button"
                           size="sm"
                           variant="ghost"
-                          className="h-8 w-full justify-start gap-1 whitespace-nowrap text-xs text-muted-foreground"
+                          className="h-8 justify-start gap-1 whitespace-nowrap text-xs text-muted-foreground"
                           onClick={() =>
                             requestRevoke(
                               "podpis k předávané agendě (sekce C)",
@@ -5342,11 +5420,93 @@ export function ExitChecklistForm({
         </CardContent>
       </Card>
 
+      <Card className="overflow-hidden border-0 bg-gradient-to-br from-[#00847C] to-[#0B6D73]">
+        <CardHeader>
+          <CardTitle className="text-base text-white">
+            Podpisy zaměstnance a vedoucího odboru
+          </CardTitle>
+          <p className="text-sm text-white/80">
+            Závěrečné podpisy v patičce výstupního listu.
+          </p>
+        </CardHeader>
+
+        <CardContent className="grid items-stretch gap-4 md:grid-cols-2">
+          <HeaderSignatureBlock
+            variant="footer"
+            label="Podpis zaměstnance"
+            identityName={initialData.employeeName}
+            identityEmail={initialData.employeeEmail}
+            identityPosition={initialData.positionName ?? null}
+            identityDepartment={
+              [initialData.department, initialData.unitName]
+                .filter(Boolean)
+                .join(" – ") || null
+            }
+            value={signatures.employee}
+            isLocked={isLocked}
+            isAdmin={canOverrideOthersSignature}
+            currentUserName={currentUserName}
+            currentUserEmail={currentUserEmail}
+            interactive={isInternalMode || isEmployeeVisitor}
+            highlighted={showEmployeeHighlight}
+            onSign={() => signHeaderSignature("employee")}
+            onRevoke={() =>
+              requestRevoke("podpis zaměstnance", () =>
+                revokeHeaderSignature("employee")
+              )
+            }
+          />
+
+          <HeaderSignatureBlock
+            variant="footer"
+            label="Podpis vedoucího odboru"
+            identityName={managerName || null}
+            identityEmail={managerEmail || null}
+            identityPosition={managerPosition || null}
+            identityDepartment={managerDepartment || null}
+            value={signatures.manager}
+            isLocked={isLocked}
+            isAdmin={canOverrideOthersSignature && !isEmployeeVisitor}
+            currentUserName={isEmployeeVisitor ? "" : currentUserName}
+            currentUserEmail={isEmployeeVisitor ? "" : currentUserEmail}
+            interactive={
+              (isInternalMode || isManagerVisitor) && !isEmployeeVisitor
+            }
+            highlighted={showManagerHighlight}
+            highlightLabel={
+              isSubstituteVisitorFor(managerEmail, "manager")
+                ? "Zástup – vaše agenda"
+                : "Vaše agenda"
+            }
+            onSign={() => signHeaderSignature("manager")}
+            onSignBehalf={() => signHeaderSignatureBehalf("manager")}
+            onRevoke={() =>
+              requestRevoke("podpis vedoucího odboru", () =>
+                revokeHeaderSignature("manager")
+              )
+            }
+          />
+        </CardContent>
+      </Card>
+
       {!isLocked && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border bg-background p-4 shadow-sm">
-          <span className="text-sm text-muted-foreground">
+        <div
+          className={`flex items-center justify-between gap-2 rounded-xl border p-4 shadow-sm ${
+            dirty
+              ? "border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30"
+              : "bg-background"
+          }`}
+        >
+          <span
+            className={`flex items-center gap-1.5 text-sm font-medium ${
+              dirty
+                ? "text-amber-900 dark:text-amber-200"
+                : "text-muted-foreground"
+            }`}
+          >
+            {dirty && <AlertTriangle className="size-4 shrink-0" />}
             {dirty
-              ? "Formulář má neuložené změny."
+              ? "Formulář má neuložené změny. Pokud nekliknete na tlačítko „Uložit“, všechny vaše změny budou ztracené a vaše podpisy se neuloží."
               : "Všechny změny jsou uložené."}
           </span>
           <Button
@@ -5355,9 +5515,7 @@ export function ExitChecklistForm({
             className="gap-1 bg-[#00847C] text-white hover:bg-[#0B6D73] disabled:bg-[#00847C]"
             onClick={() =>
               isInternalMode
-                ? requestSave(
-                    () => void handleSave(false, { requestClose: true })
-                  )
+                ? requestSave(() => handleSave(false, { requestClose: true }))
                 : onRequestSave?.()
             }
             disabled={!dirty || saving}
@@ -5565,7 +5723,7 @@ export function ExitChecklistForm({
       <AlertDialog
         open={pendingSaveAction !== null}
         onOpenChange={(open) => {
-          if (!open) setPendingSaveAction(null)
+          if (!open && !saving) setPendingSaveAction(null)
         }}
       >
         <AlertDialogContent className="w-[calc(100vw-2rem)] max-w-lg overflow-hidden p-0">
@@ -5628,6 +5786,7 @@ export function ExitChecklistForm({
             <AlertDialogFooter className="mt-6 gap-2 sm:gap-2">
               <AlertDialogCancel
                 onClick={() => setPendingSaveAction(null)}
+                disabled={saving}
                 className="h-10 min-w-[120px]"
               >
                 Zpět k úpravě
@@ -5636,17 +5795,25 @@ export function ExitChecklistForm({
               <Button
                 type="button"
                 className="h-10 min-w-[150px] bg-[#00847C] text-white hover:bg-[#0B6D73]"
-                onClick={() => {
+                disabled={saving}
+                onClick={async () => {
                   const action = pendingSaveAction
+                  if (!action) return
+                  await action()
                   setPendingSaveAction(null)
-                  action?.()
                 }}
               >
-                {pendingSaveIsLock
-                  ? "Uzamknout"
-                  : buildSaveSummary().sendLines.length > 0
-                    ? "Uložit a odeslat"
-                    : "Uložit"}
+                <SavingButtonLabel
+                  saving={saving}
+                  savingText="Ukládám…"
+                  idleText={
+                    pendingSaveIsLock
+                      ? "Uzamknout"
+                      : buildSaveSummary().sendLines.length > 0
+                        ? "Uložit a odeslat"
+                        : "Uložit"
+                  }
+                />
               </Button>
             </AlertDialogFooter>
           </div>

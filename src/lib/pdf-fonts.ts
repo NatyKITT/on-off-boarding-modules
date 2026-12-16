@@ -2,11 +2,12 @@ import fs from "fs/promises"
 import path from "path"
 
 import fontkit from "@pdf-lib/fontkit"
-import type { PDFDocument, PDFFont } from "pdf-lib"
+import { StandardFonts, type PDFDocument, type PDFFont } from "pdf-lib"
 
 export type PdfFontSet = {
   regular: PDFFont
   bold: PDFFont
+  italic: PDFFont
 }
 
 const ARIAL_FONT_DIR = path.join(process.cwd(), "src", "fonts")
@@ -54,9 +55,11 @@ export async function loadPdfFonts(pdf: PDFDocument): Promise<PdfFontSet> {
 
   const regular = await pdf.embedFont(regularFontBytes, { subset: false })
   const bold = await pdf.embedFont(boldFontBytes, { subset: false })
+  const italic = await pdf.embedFont(StandardFonts.HelveticaOblique)
 
   return {
     regular,
     bold,
+    italic,
   }
 }

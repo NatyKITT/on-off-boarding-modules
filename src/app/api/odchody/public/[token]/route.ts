@@ -28,7 +28,9 @@ import {
   getBaselineRecord,
   getChecklistByPublicToken,
   handoverSummaryLabel,
+  isLegacyExitChecklistShape,
   isPraha6OrKitt6,
+  isRowAddedAfterLegacyShape,
   mapToExitChecklistData,
   preserveHandoverSendMetadata,
   resolutionLabel,
@@ -350,7 +352,7 @@ export async function PUT(
       {
         status: "error",
         message:
-          "Nemáte oprávnění podepisovat tento výstupní list. Pokud jste byl(a) pozván(a) k podpisu, kontaktujte Personální oddělení.",
+          "Nemáte oprávnění podepisovat tento výstupní list. Pokud jste byli k podpisu pozváni, kontaktujte Personální oddělení.",
       },
       { status: 403 }
     )
@@ -574,10 +576,22 @@ export async function PUT(
       const unresolvedItems: ExitChecklistUnresolvedItem[] = []
       let unresolvedChanged = false
 
+      const isLegacyShape = isLegacyExitChecklistShape(
+        checklist.items,
+        currentHeader
+      )
+
       for (let index = 0; index < EXIT_CHECKLIST_ROWS.length; index++) {
         const rowDef = EXIT_CHECKLIST_ROWS[index]
         const incoming = items.find((item) => item.key === rowDef.key)
         const existing = checklist.items.find((item) => item.key === rowDef.key)
+
+        if (
+          !existing &&
+          isLegacyShape &&
+          isRowAddedAfterLegacyShape(rowDef.key)
+        )
+          continue
 
         const canTouchRow = canOverwriteSignature(
           {
@@ -678,36 +692,40 @@ export async function PUT(
           clearedLabels
         )
 
-        await tx.exitChecklistItem.upsert({
-          where: {
-            checklistId_key: {
+        if (existing) {
+          await tx.exitChecklistItem.update({
+            where: { id: existing.id },
+            data: {
+              ...(existing.signedAt
+                ? {}
+                : {
+                    department: rowDef.organization,
+                    label: rowDef.obligation,
+                  }),
+              order: index,
+              resolution,
+              note,
+              signedByName,
+              signedByEmail,
+              signedAt,
+            },
+          })
+        } else {
+          await tx.exitChecklistItem.create({
+            data: {
               checklistId: checklist.id,
               key: rowDef.key,
+              department: rowDef.organization,
+              label: rowDef.obligation,
+              order: index,
+              resolution,
+              note,
+              signedByName,
+              signedByEmail,
+              signedAt,
             },
-          },
-          update: {
-            department: rowDef.organization,
-            label: rowDef.obligation,
-            order: index,
-            resolution,
-            note,
-            signedByName,
-            signedByEmail,
-            signedAt,
-          },
-          create: {
-            checklistId: checklist.id,
-            key: rowDef.key,
-            department: rowDef.organization,
-            label: rowDef.obligation,
-            order: index,
-            resolution,
-            note,
-            signedByName,
-            signedByEmail,
-            signedAt,
-          },
-        })
+          })
+        }
       }
 
       const assetsAddedLabels: string[] = []
@@ -863,7 +881,7 @@ export async function PUT(
         sanitizer: sanitizeHrEditMarker,
       })
 
-      const updatedHeader: Prisma.InputJsonObject = {
+      const updatedHeaderFields: Prisma.InputJsonObject = {
         employeeName: header.employeeName,
         personalNumber: header.personalNumber,
         department: header.department,
@@ -886,6 +904,17 @@ export async function PUT(
         ...getExistingSignatureRecipientsMetadata(currentHeader),
         sectionBResponsible: currentHeader.sectionBResponsible ?? null,
         kitt6OptionContact: currentHeader.kitt6OptionContact ?? null,
+      }
+
+      const retiredHeaderFields = Object.fromEntries(
+        Object.entries(currentHeader).filter(
+          ([key]) => !(key in updatedHeaderFields)
+        )
+      ) as Prisma.InputJsonObject
+
+      const updatedHeader: Prisma.InputJsonObject = {
+        ...retiredHeaderFields,
+        ...updatedHeaderFields,
       }
 
       const updatedChecklist = await tx.exitChecklist.update({

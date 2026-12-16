@@ -116,7 +116,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     employeeDepartment: record.department,
     employeeUnitName: record.unitName,
     plannedDate: record.plannedStart?.toISOString() ?? null,
-    recordLink: `${baseUrl}/nastupy/${record.id}`,
+    recordLink: `${baseUrl}/nastupy?highlight=${record.id}`,
     createdBy: userKey,
     createdByName: userName,
   })

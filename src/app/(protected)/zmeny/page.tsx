@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { format } from "date-fns"
 import { cs } from "date-fns/locale"
@@ -67,6 +67,12 @@ import {
 } from "@/components/ui/table"
 import { ActiveFilterChips } from "@/components/common/active-filter-chips"
 import { ListPageSkeleton } from "@/components/common/list-page-skeleton"
+import { ManagerNoticeStatusRow } from "@/components/common/manager-notice-status-row"
+import {
+  ManagerNotifyDialog,
+  type ManagerNotifyPrompt,
+} from "@/components/common/manager-notify-dialog"
+import { ManagerSendNoticeDialog } from "@/components/common/manager-send-notice-dialog"
 import { MonthFilter } from "@/components/common/month-filter"
 import {
   MultiSelectFilter,
@@ -79,7 +85,12 @@ import { EmployeeChangeForm } from "@/components/forms/employee-change-form"
 import { DeletedRecordsDialog } from "@/components/history/deleted-records-dialog"
 import { HistoryDialog } from "@/components/history/history-dialog"
 
-type ChangeType = "POSITION" | "NAME" | "NAME_AND_POSITION" | "MATERNITY_LEAVE"
+type ChangeType =
+  | "POSITION"
+  | "NAME"
+  | "NAME_AND_POSITION"
+  | "MATERNITY_LEAVE"
+  | "RETURN_FROM_MATERNITY_LEAVE"
 type ChangeStatus = "DRAFT" | "APPLIED" | "CANCELLED"
 
 type ChangeRow = {
@@ -101,6 +112,8 @@ type ChangeRow = {
   supervisorPosition?: string | null
   supervisorDepartment?: string | null
   supervisorUnitName?: string | null
+  managerNoticeSentAt?: string | null
+  managerNoticeSentBy?: string | null
 
   oldTitleBefore?: string | null
   newTitleBefore?: string | null
@@ -239,6 +252,10 @@ const CHANGE_TYPE_OPTIONS: MultiSelectOption[] = [
   {
     value: "MATERNITY_LEAVE",
     label: getEmployeeChangeTypeLabel("MATERNITY_LEAVE"),
+  },
+  {
+    value: "RETURN_FROM_MATERNITY_LEAVE",
+    label: getEmployeeChangeTypeLabel("RETURN_FROM_MATERNITY_LEAVE"),
   },
 ]
 
@@ -387,7 +404,15 @@ function EmployeeInfoCell({ row }: { row: ChangeRow }) {
 }
 
 function NewChangeCell({ row }: { row: ChangeRow }) {
-  if (row.type === "MATERNITY_LEAVE") {
+  if (
+    row.type === "MATERNITY_LEAVE" ||
+    row.type === "RETURN_FROM_MATERNITY_LEAVE"
+  ) {
+    const label =
+      row.type === "MATERNITY_LEAVE"
+        ? "Odchod na mateřskou/rodičovskou dovolenou"
+        : "Návrat z mateřské/rodičovské dovolené"
+
     return (
       <div className="rounded-xl border border-[#00847C]/25 bg-[#00847C]/5 p-3 shadow-sm">
         <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#00847C]">
@@ -399,7 +424,7 @@ function NewChangeCell({ row }: { row: ChangeRow }) {
             Změna
           </div>
           <div className="mt-0.5 break-words text-sm font-semibold text-[#00847C]">
-            Odchod na mateřskou dovolenou
+            {label}
           </div>
         </div>
       </div>
@@ -528,10 +553,63 @@ function getAllYearsAndMonths(
   return { years, months }
 }
 
-function ResponsiveTableShell({ children }: { children: React.ReactNode }) {
+function ResponsiveTableShell({
+  children,
+  recordCount,
+}: {
+  children: React.ReactNode
+  recordCount?: number
+}) {
+  const topScrollRef = useRef<HTMLDivElement>(null)
+  const bodyScrollRef = useRef<HTMLDivElement>(null)
+  const [contentWidth, setContentWidth] = useState(0)
+  const isSyncingRef = useRef<"top" | "body" | null>(null)
+  const showTopScroll = typeof recordCount !== "number" || recordCount > 3
+
+  useEffect(() => {
+    if (!showTopScroll) return
+    const body = bodyScrollRef.current
+    if (!body) return
+    const update = () => setContentWidth(body.scrollWidth)
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(body)
+    return () => ro.disconnect()
+  }, [showTopScroll])
+
   return (
-    <div className="w-full max-w-full overflow-x-auto overscroll-x-contain">
-      <div className="min-w-[1790px]">{children}</div>
+    <div className="w-full max-w-full">
+      {showTopScroll && (
+        <div
+          ref={topScrollRef}
+          className="w-full overflow-x-auto overscroll-x-contain"
+          style={{ height: 14 }}
+          onScroll={() => {
+            if (isSyncingRef.current === "body") return
+            isSyncingRef.current = "top"
+            if (bodyScrollRef.current && topScrollRef.current) {
+              bodyScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft
+            }
+            isSyncingRef.current = null
+          }}
+        >
+          <div style={{ width: contentWidth, height: 1 }} />
+        </div>
+      )}
+      <div
+        ref={bodyScrollRef}
+        className="w-full max-w-full overflow-x-auto overscroll-x-contain"
+        onScroll={() => {
+          if (isSyncingRef.current === "top") return
+          isSyncingRef.current = "body"
+          if (bodyScrollRef.current && topScrollRef.current) {
+            topScrollRef.current.scrollLeft = bodyScrollRef.current.scrollLeft
+          }
+          isSyncingRef.current = null
+        }}
+      >
+        <div className="min-w-[1790px]">{children}</div>
+      </div>
     </div>
   )
 }
@@ -576,6 +654,9 @@ export default function EmployeeChangesPage() {
     row: ChangeRow | null
     loading: boolean
   }>({ open: false, row: null, loading: false })
+
+  const [managerNotifyPrompt, setManagerNotifyPrompt] =
+    useState<ManagerNotifyPrompt>(null)
 
   const [linkDialog, setLinkDialog] = useState<{
     open: boolean
@@ -1041,6 +1122,9 @@ export default function EmployeeChangesPage() {
 
       setDeleteDialog({ open: false, row: null, loading: false })
       showSuccess("Změna smazána", "Záznam byl přesunut mezi smazané.")
+      if (json?.managerNotifyPrompt) {
+        setManagerNotifyPrompt(json.managerNotifyPrompt)
+      }
       await reload()
     } catch (err) {
       showError(
@@ -1095,7 +1179,7 @@ export default function EmployeeChangesPage() {
           <div className="flex flex-col items-start gap-1.5">
             <Badge
               variant="outline"
-              className="whitespace-normal text-xs leading-snug"
+              className="whitespace-normal rounded-md px-3 py-1.5 text-xs leading-snug"
             >
               {getEmployeeChangeDetailLabel(toEmployeeChangeLink(row))}
             </Badge>
@@ -1157,6 +1241,14 @@ export default function EmployeeChangesPage() {
             position={row.supervisorPosition}
             department={row.supervisorDepartment}
             unitName={row.supervisorUnitName}
+            footer={
+              row.supervisorEmail ? (
+                <ManagerNoticeStatusRow
+                  sentAt={row.managerNoticeSentAt}
+                  sentBy={row.managerNoticeSentBy}
+                />
+              ) : undefined
+            }
           />
         </TableCell>
 
@@ -1212,6 +1304,15 @@ export default function EmployeeChangesPage() {
                 </Button>
               }
             />
+
+            {!isReadonly && (
+              <ManagerSendNoticeDialog
+                kind="EMPLOYEE_CHANGE"
+                recordId={row.id}
+                employeeName={fullName(row)}
+                hasManager={Boolean(row.supervisorEmail)}
+              />
+            )}
 
             {!isReadonly && (
               <Button
@@ -1436,7 +1537,10 @@ export default function EmployeeChangesPage() {
                   title="Smazané změny"
                   triggerLabel="Smazané záznamy"
                   successEvent="employee-change:deleted"
-                  onRestore={() => void reload()}
+                  onRestore={(prompt) => {
+                    if (prompt) setManagerNotifyPrompt(prompt)
+                    void reload()
+                  }}
                 />
               </div>
             )}
@@ -1558,7 +1662,9 @@ export default function EmployeeChangesPage() {
                                   <CollapsibleContent className="mt-2">
                                     <Card className="max-w-full">
                                       <CardContent className="p-0">
-                                        <ResponsiveTableShell>
+                                        <ResponsiveTableShell
+                                          recordCount={monthData.length}
+                                        >
                                           <Table
                                             disableWrapperScroll
                                             className="w-full"
@@ -1666,10 +1772,13 @@ export default function EmployeeChangesPage() {
                 id={editRow.id}
                 mode="edit"
                 initial={editRow as unknown as Record<string, unknown>}
-                onSuccess={async () => {
+                onSuccess={async (_id, managerNotifyPrompt) => {
                   setOpenEdit(false)
                   setEditRow(null)
                   showSuccess("Změny uloženy", "Záznam byl úspěšně upraven.")
+                  if (managerNotifyPrompt) {
+                    setManagerNotifyPrompt(managerNotifyPrompt)
+                  }
                   await reload()
                 }}
               />
@@ -1935,6 +2044,11 @@ export default function EmployeeChangesPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <ManagerNotifyDialog
+        prompt={managerNotifyPrompt}
+        onClose={() => setManagerNotifyPrompt(null)}
+      />
     </div>
   )
 }

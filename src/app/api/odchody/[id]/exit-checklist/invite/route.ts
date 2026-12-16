@@ -276,7 +276,7 @@ export async function POST(
     return NextResponse.json(
       {
         error:
-          "Zaměstnanci nelze přiřadit žádnou další agendu ani zastoupení – smí podepsat jen svůj vlastní podpis v hlavičce.",
+          "Zaměstnanci nelze přiřadit žádnou další agendu ani zastoupení – smí podepsat jen svůj vlastní podpis v patičce.",
       },
       { status: 400 }
     )

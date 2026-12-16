@@ -138,3 +138,14 @@ const DOCUMENT_EVENT_ACTION_LABEL: Record<string, string> = {
 export function documentEventActionLabel(action: string) {
   return DOCUMENT_EVENT_ACTION_LABEL[action] ?? action
 }
+
+const ONBOARDING_HISTORY_ACTION_LABEL: Record<string, string> = {
+  UPDATE: "Úprava údajů",
+  MAIL_SENT: "E-mail odeslán",
+  CREATE: "Vytvořeno",
+  DELETE: "Smazáno",
+}
+
+export function onboardingHistoryActionLabel(action: string) {
+  return ONBOARDING_HISTORY_ACTION_LABEL[action] ?? action
+}

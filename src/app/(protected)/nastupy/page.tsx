@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { addMonths, format, parseISO } from "date-fns"
 import { cs } from "date-fns/locale"
@@ -95,6 +95,7 @@ import {
 import { EmployeeDocumentsDialog } from "@/components/common/employee-documents-dialog"
 import { LinkedRecordInfoButton } from "@/components/common/linked-record-info-button"
 import { ListPageSkeleton } from "@/components/common/list-page-skeleton"
+import { ManagerNoticeStatusRow } from "@/components/common/manager-notice-status-row"
 import {
   ManagerNotifyDialog,
   type ManagerNotifyPrompt,
@@ -162,6 +163,8 @@ type Arrival = {
   supervisorPosition?: string | null
   supervisorDepartment?: string | null
   supervisorUnitName?: string | null
+  managerNoticeSentAt?: string | null
+  managerNoticeSentBy?: string | null
   mentorName?: string | null
   mentorEmail?: string | null
   mentorPosition?: string | null
@@ -177,6 +180,9 @@ type Arrival = {
 
   linkedOffboarding?: LinkedOffboardingInfo | null
   documentsSummary?: EmploymentDocumentsSummary | null
+  medicalExamRequestSentAt?: string | null
+  onboardingInfoSentAt?: string | null
+  documentsReadinessStatus?: "IN_PROGRESS" | "READY" | "LOCKED" | null
 }
 
 const managerialKeywords = ["vedení", "ředitel", "vedoucí", "tajemník"]
@@ -220,9 +226,26 @@ function DocumentStatusIcon({
 
 function DocumentsStatusCell({
   summary,
+  medicalExamRequestSentAt,
+  onboardingInfoSentAt,
 }: {
   summary?: EmploymentDocumentsSummary | null
+  medicalExamRequestSentAt?: string | null
+  onboardingInfoSentAt?: string | null
 }) {
+  const extraRows = [
+    {
+      key: "medicalExam",
+      label: "Lékařská prohlídka",
+      sent: Boolean(medicalExamRequestSentAt),
+    },
+    {
+      key: "onboardingInfo",
+      label: "Nástupní informace",
+      sent: Boolean(onboardingInfoSentAt),
+    },
+  ]
+
   if (!summary || summary.documents.length === 0) {
     return (
       <div className="space-y-1">
@@ -236,6 +259,18 @@ function DocumentsStatusCell({
             <span className="truncate">
               {employmentDocumentTypeLabel(type)}
             </span>
+          </div>
+        ))}
+        {extraRows.map((row) => (
+          <div
+            key={row.key}
+            title={row.sent ? "Odesláno" : "Ještě nebylo odesláno"}
+            className="flex items-center gap-1.5 text-xs"
+          >
+            <DocumentStatusIcon
+              status={row.sent ? "SENT_COMPLETED" : "NOT_SENT"}
+            />
+            <span className="truncate">{row.label}</span>
           </div>
         ))}
       </div>
@@ -254,6 +289,18 @@ function DocumentsStatusCell({
           <span className="truncate">
             {employmentDocumentTypeLabel(document.type)}
           </span>
+        </div>
+      ))}
+      {extraRows.map((row) => (
+        <div
+          key={row.key}
+          title={row.sent ? "Odesláno" : "Ještě nebylo odesláno"}
+          className="flex items-center gap-1.5 text-xs"
+        >
+          <DocumentStatusIcon
+            status={row.sent ? "SENT_COMPLETED" : "NOT_SENT"}
+          />
+          <span className="truncate">{row.label}</span>
         </div>
       ))}
     </div>
@@ -380,7 +427,12 @@ function computeProbationEndForStart(arrival: Arrival, start: string) {
 
 type EmployeeChangeInfo = {
   id: number
-  type: "POSITION" | "NAME" | "NAME_AND_POSITION" | "MATERNITY_LEAVE"
+  type:
+    | "POSITION"
+    | "NAME"
+    | "NAME_AND_POSITION"
+    | "MATERNITY_LEAVE"
+    | "RETURN_FROM_MATERNITY_LEAVE"
   status?: "DRAFT" | "APPLIED" | "CANCELLED" | string | null
   effectiveDate?: string | null
   personalNumber?: string | null
@@ -617,7 +669,13 @@ function EmployeeChangeInfoButton({
 
                 {change.type === "MATERNITY_LEAVE" && (
                   <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
-                    Odchod na mateřskou dovolenou
+                    Odchod na mateřskou/rodičovskou dovolenou
+                  </div>
+                )}
+
+                {change.type === "RETURN_FROM_MATERNITY_LEAVE" && (
+                  <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-100">
+                    Návrat z mateřské/rodičovské dovolené
                   </div>
                 )}
 
@@ -892,13 +950,62 @@ function getAllYearsAndMonths(grouped: GroupedData): {
 function ResponsiveTableShell({
   children,
   minWidth = "min-w-[1200px] lg:min-w-[1800px]",
+  recordCount,
 }: {
   children: React.ReactNode
   minWidth?: string
+  recordCount?: number
 }) {
+  const topScrollRef = useRef<HTMLDivElement>(null)
+  const bodyScrollRef = useRef<HTMLDivElement>(null)
+  const [contentWidth, setContentWidth] = useState(0)
+  const isSyncingRef = useRef<"top" | "body" | null>(null)
+  const showTopScroll = typeof recordCount !== "number" || recordCount > 3
+
+  useEffect(() => {
+    if (!showTopScroll) return
+    const body = bodyScrollRef.current
+    if (!body) return
+    const update = () => setContentWidth(body.scrollWidth)
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(body)
+    return () => ro.disconnect()
+  }, [showTopScroll])
+
   return (
-    <div className="w-full max-w-full overflow-x-auto overscroll-x-contain">
-      <div className={`w-full ${minWidth}`}>{children}</div>
+    <div className="w-full max-w-full">
+      {showTopScroll && (
+        <div
+          ref={topScrollRef}
+          className="w-full overflow-x-auto overscroll-x-contain"
+          style={{ height: 14 }}
+          onScroll={() => {
+            if (isSyncingRef.current === "body") return
+            isSyncingRef.current = "top"
+            if (bodyScrollRef.current && topScrollRef.current) {
+              bodyScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft
+            }
+            isSyncingRef.current = null
+          }}
+        >
+          <div style={{ width: contentWidth, height: 1 }} />
+        </div>
+      )}
+      <div
+        ref={bodyScrollRef}
+        className="w-full max-w-full overflow-x-auto overscroll-x-contain"
+        onScroll={() => {
+          if (isSyncingRef.current === "top") return
+          isSyncingRef.current = "body"
+          if (bodyScrollRef.current && topScrollRef.current) {
+            topScrollRef.current.scrollLeft = bodyScrollRef.current.scrollLeft
+          }
+          isSyncingRef.current = null
+        }}
+      >
+        <div className={`w-full ${minWidth}`}>{children}</div>
+      </div>
     </div>
   )
 }
@@ -2666,6 +2773,14 @@ export default function OnboardingPage() {
             position={arrival.supervisorPosition}
             department={arrival.supervisorDepartment}
             unitName={arrival.supervisorUnitName}
+            footer={
+              arrival.supervisorEmail ? (
+                <ManagerNoticeStatusRow
+                  sentAt={arrival.managerNoticeSentAt}
+                  sentBy={arrival.managerNoticeSentBy}
+                />
+              ) : undefined
+            }
           />
         </TableCell>
 
@@ -2738,7 +2853,11 @@ export default function OnboardingPage() {
         </TableCell>
 
         <TableCell className="w-[190px] min-w-[190px]">
-          <DocumentsStatusCell summary={arrival.documentsSummary} />
+          <DocumentsStatusCell
+            summary={arrival.documentsSummary}
+            medicalExamRequestSentAt={arrival.medicalExamRequestSentAt}
+            onboardingInfoSentAt={arrival.onboardingInfoSentAt}
+          />
         </TableCell>
 
         <TableCell className="w-[300px] min-w-[300px] whitespace-nowrap text-right">
@@ -2827,6 +2946,7 @@ export default function OnboardingPage() {
                 positionName={arrival.positionName}
                 department={arrival.department}
                 unitName={arrival.unitName}
+                startDate={arrival.actualStart ?? arrival.plannedStart}
                 supervisorName={arrival.supervisorName}
                 supervisorEmail={arrival.supervisorEmail}
                 probationEvaluationSentAt={
@@ -2844,6 +2964,7 @@ export default function OnboardingPage() {
                 }}
                 onDocumentsChanged={() => void reload()}
                 readOnly={isReadonly}
+                documentsReadinessStatus={arrival.documentsReadinessStatus}
               />
             )}
 
@@ -3112,7 +3233,9 @@ export default function OnboardingPage() {
                               <CollapsibleContent className="mt-2">
                                 <Card className="max-w-full">
                                   <CardContent className="p-0">
-                                    <ResponsiveTableShell>
+                                    <ResponsiveTableShell
+                                      recordCount={monthData.length}
+                                    >
                                       <Table
                                         disableWrapperScroll
                                         className="w-full"
@@ -3390,7 +3513,9 @@ export default function OnboardingPage() {
                               <CollapsibleContent className="mt-2">
                                 <Card className="max-w-full">
                                   <CardContent className="p-0">
-                                    <ResponsiveTableShell>
+                                    <ResponsiveTableShell
+                                      recordCount={monthData.length}
+                                    >
                                       <Table
                                         disableWrapperScroll
                                         className="w-full"
@@ -3596,7 +3721,9 @@ export default function OnboardingPage() {
                               <CollapsibleContent className="mt-2">
                                 <Card className="max-w-full opacity-60">
                                   <CardContent className="p-0">
-                                    <ResponsiveTableShell>
+                                    <ResponsiveTableShell
+                                      recordCount={monthData.length}
+                                    >
                                       <Table
                                         disableWrapperScroll
                                         className="w-full"

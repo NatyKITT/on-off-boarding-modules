@@ -47,6 +47,8 @@ export async function GET(
     )
   }
 
+  const field = req.nextUrl.searchParams.get("field")
+
   try {
     const employee = await prisma.employeeOnboarding.findUnique({
       where: { id },
@@ -61,7 +63,7 @@ export async function GET(
     }
 
     const rows = await prisma.onboardingChangeLog.findMany({
-      where: { employeeId: id },
+      where: field ? { employeeId: id, field } : { employeeId: id },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -105,18 +107,25 @@ export async function GET(
       if (u.email) nameByKey.set(u.email, label)
     }
 
-    const data = rows.map((r) => ({
-      id: r.id,
-      employeeId: r.employeeId,
-      userId: r.userId,
-      displayUser:
-        (r.userId && nameByKey.get(r.userId)) || r.userId || "Neznámý uživatel",
-      action: normalizeAction(r.action),
-      field: r.field ?? null,
-      oldValue: resolveUserRefs(r.oldValue, nameByKey),
-      newValue: resolveUserRefs(r.newValue, nameByKey),
-      createdAt: r.createdAt.toISOString(),
-    }))
+    const data = rows.map((r) => {
+      const displayUser =
+        (r.userId && nameByKey.get(r.userId)) || r.userId || "Neznámý uživatel"
+      const newValue = resolveUserRefs(r.newValue, nameByKey)
+
+      return {
+        id: r.id,
+        employeeId: r.employeeId,
+        userId: r.userId,
+        displayUser,
+        action: normalizeAction(r.action),
+        field: r.field ?? null,
+        oldValue: resolveUserRefs(r.oldValue, nameByKey),
+        newValue,
+        createdAt: r.createdAt.toISOString(),
+        by: displayUser,
+        message: newValue,
+      }
+    })
 
     const newest = data.at(0)?.createdAt ?? null
     const oldest = data.at(-1)?.createdAt ?? null

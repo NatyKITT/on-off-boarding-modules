@@ -166,6 +166,12 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
     permanentCity: "",
     permanentPostcode: "",
 
+    useDifferentMailingAddress: undefined,
+    correspondenceStreet: "",
+    correspondenceHouseNumber: "",
+    correspondenceCity: "",
+    correspondencePostcode: "",
+
     hasChildren: undefined,
     children: [{ childName: "", childBirthDate: "" }],
 
@@ -180,6 +186,40 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
     signatureDate: today,
   }
 
+  const legacyInitialData = props.initialData as
+    | Partial<PayrollInfoSchema>
+    | undefined
+  const hasExistingDocumentData = Boolean(
+    legacyInitialData &&
+      typeof legacyInitialData === "object" &&
+      Object.keys(legacyInitialData).length > 0
+  )
+  const predatesTitleFields =
+    hasExistingDocumentData &&
+    legacyInitialData?.noTitleBefore === undefined &&
+    legacyInitialData?.noTitleAfter === undefined &&
+    legacyInitialData?.noAcademicDegrees === undefined
+
+  const legacyTitleDefaults = predatesTitleFields
+    ? {
+        noTitleBefore: !(
+          legacyInitialData?.titleBefore || props.employeeMeta?.titleBefore
+        ),
+        noTitleAfter: !(
+          legacyInitialData?.titleAfter || props.employeeMeta?.titleAfter
+        ),
+        noAcademicDegrees: !legacyInitialData?.academicDegrees,
+      }
+    : {}
+
+  const predatesMailingAddressField =
+    hasExistingDocumentData &&
+    legacyInitialData?.useDifferentMailingAddress === undefined
+
+  const legacyMailingAddressDefaults = predatesMailingAddressField
+    ? { useDifferentMailingAddress: false }
+    : {}
+
   const form = useForm<PayrollInfoSchema, unknown, PayrollInfoSchema>({
     mode: "onChange",
     resolver: zodResolver(
@@ -191,7 +231,9 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
     >,
     defaultValues: {
       ...baseDefaultValues,
-      ...(props.initialData as Partial<PayrollInfoSchema> | undefined),
+      ...legacyTitleDefaults,
+      ...legacyMailingAddressDefaults,
+      ...legacyInitialData,
     },
   })
 
@@ -248,6 +290,9 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
   const noTitleAfter = watch("noTitleAfter") as boolean | undefined
   const noAcademicDegrees = watch("noAcademicDegrees") as boolean | undefined
   const citizenship = watch("citizenship")
+  const useDifferentMailingAddress = watch("useDifferentMailingAddress") as
+    | boolean
+    | undefined
   const hasChildren = watch("hasChildren") as boolean | undefined
   const healthInsuranceCompany = watch("healthInsuranceCompany")
   const bankName = watch("bankName")
@@ -411,7 +456,7 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
             </p>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1">
               <Label>
                 Titul před jménem{" "}
@@ -478,41 +523,42 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
                 </p>
               )}
             </div>
-            <div className="space-y-1">
-              <Label>
-                Akademické hodnosti{" "}
-                {!noAcademicDegrees && (
-                  <span className="text-destructive">*</span>
-                )}
-              </Label>
-              <Input
-                {...register("academicDegrees")}
-                disabled={isDisabled || noAcademicDegrees === true}
-              />
-              <div className="flex items-center gap-2 pt-1">
-                <Checkbox
-                  id="payroll-no-academic-degrees"
-                  checked={noAcademicDegrees === true}
-                  disabled={isDisabled}
-                  onCheckedChange={(checked) =>
-                    setValue("noAcademicDegrees", checked === true, {
-                      shouldValidate: true,
-                    })
-                  }
-                />
-                <Label
-                  htmlFor="payroll-no-academic-degrees"
-                  className="cursor-pointer font-normal"
-                >
-                  Nemám akademické hodnosti
-                </Label>
-              </div>
-              {errors.academicDegrees && (
-                <p className="text-xs text-destructive">
-                  {errors.academicDegrees.message as string}
-                </p>
+          </div>
+
+          <div className="space-y-1">
+            <Label>
+              Akademické hodnosti{" "}
+              {!noAcademicDegrees && (
+                <span className="text-destructive">*</span>
               )}
+            </Label>
+            <Input
+              {...register("academicDegrees")}
+              disabled={isDisabled || noAcademicDegrees === true}
+            />
+            <div className="flex items-center gap-2 pt-1">
+              <Checkbox
+                id="payroll-no-academic-degrees"
+                checked={noAcademicDegrees === true}
+                disabled={isDisabled}
+                onCheckedChange={(checked) =>
+                  setValue("noAcademicDegrees", checked === true, {
+                    shouldValidate: true,
+                  })
+                }
+              />
+              <Label
+                htmlFor="payroll-no-academic-degrees"
+                className="cursor-pointer font-normal"
+              >
+                Nemám akademické hodnosti
+              </Label>
             </div>
+            {errors.academicDegrees && (
+              <p className="text-xs text-destructive">
+                {errors.academicDegrees.message as string}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -606,56 +652,58 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
             )}
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="space-y-1">
-              <Label>
-                Datum narození <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                type="date"
-                {...register("birthDate")}
+          <div className="space-y-1">
+            <Label>
+              Datum narození <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              type="date"
+              {...register("birthDate")}
+              disabled={isDisabled}
+            />
+            {errors.birthDate && (
+              <p className="text-xs text-destructive">
+                {errors.birthDate.message as string}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <Label>
+              Rodné číslo{" "}
+              {!isForeigner && <span className="text-destructive">*</span>}
+            </Label>
+            <Input
+              {...register("birthNumber")}
+              placeholder="např. 900101/1234"
+              disabled={isDisabled || isForeigner === true}
+            />
+            {errors.birthNumber && (
+              <p className="text-xs text-destructive">
+                {errors.birthNumber.message as string}
+              </p>
+            )}
+            <div className="flex items-center gap-2 pt-1">
+              <Checkbox
+                id="payroll-is-foreigner"
+                checked={isForeigner === true}
                 disabled={isDisabled}
+                onCheckedChange={(checked) =>
+                  setValue("isForeigner", checked === true, {
+                    shouldValidate: true,
+                  })
+                }
               />
-              {errors.birthDate && (
-                <p className="text-xs text-destructive">
-                  {errors.birthDate.message as string}
-                </p>
-              )}
-            </div>
-            <div className="space-y-1">
-              <Label>
-                Rodné číslo{" "}
-                {!isForeigner && <span className="text-destructive">*</span>}
+              <Label
+                htmlFor="payroll-is-foreigner"
+                className="cursor-pointer font-normal"
+              >
+                Jsem cizinec, nemám přidělené české rodné číslo
               </Label>
-              <Input
-                {...register("birthNumber")}
-                placeholder="např. 900101/1234"
-                disabled={isDisabled || isForeigner === true}
-              />
-              <div className="flex items-center gap-2 pt-1">
-                <Checkbox
-                  id="payroll-is-foreigner"
-                  checked={isForeigner === true}
-                  disabled={isDisabled}
-                  onCheckedChange={(checked) =>
-                    setValue("isForeigner", checked === true, {
-                      shouldValidate: true,
-                    })
-                  }
-                />
-                <Label
-                  htmlFor="payroll-is-foreigner"
-                  className="cursor-pointer font-normal"
-                >
-                  Jsem cizinec, nemám přidělené české rodné číslo
-                </Label>
-              </div>
-              {errors.birthNumber && (
-                <p className="text-xs text-destructive">
-                  {errors.birthNumber.message as string}
-                </p>
-              )}
             </div>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1">
               <Label>
                 Místo narození <span className="text-destructive">*</span>
@@ -735,7 +783,9 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
         </section>
 
         <section className="space-y-4 rounded-md border p-4">
-          <h2 className="text-lg font-semibold">B. Adresa trvalého pobytu</h2>
+          <h2 className="text-lg font-semibold">
+            B. Adresa trvalého pobytu a doručovací adresa
+          </h2>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-1">
               <Label>
@@ -786,6 +836,117 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
               )}
             </div>
           </div>
+
+          <div className="space-y-3 border-t pt-4">
+            <Label className="text-sm font-medium">Doručovací adresa</Label>
+            <RadioGroup
+              value={
+                useDifferentMailingAddress === true
+                  ? "different"
+                  : useDifferentMailingAddress === false
+                    ? "same"
+                    : ""
+              }
+              onValueChange={(value) =>
+                setValue("useDifferentMailingAddress", value === "different", {
+                  shouldValidate: true,
+                })
+              }
+              className="flex flex-col gap-2"
+              disabled={isDisabled}
+            >
+              <div className="flex items-center gap-2">
+                <RadioGroupItem id="payroll-mailing-same" value="same" />
+                <Label htmlFor="payroll-mailing-same" className="font-normal">
+                  Shodná jako adresa trvalého pobytu
+                </Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <RadioGroupItem
+                  id="payroll-mailing-different"
+                  value="different"
+                />
+                <Label
+                  htmlFor="payroll-mailing-different"
+                  className="font-normal"
+                >
+                  Jiná než adresa trvalého pobytu
+                </Label>
+              </div>
+            </RadioGroup>
+            {errors.useDifferentMailingAddress && (
+              <p className="text-xs text-destructive">
+                {errors.useDifferentMailingAddress.message as string}
+              </p>
+            )}
+          </div>
+
+          {useDifferentMailingAddress === true && (
+            <div className="space-y-3 border-t pt-4">
+              <p className="text-xs text-muted-foreground">
+                Cizí státní příslušník uvede adresu pobytu na území ČR.
+              </p>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="space-y-1">
+                  <Label>
+                    Ulice <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    {...register("correspondenceStreet")}
+                    disabled={isDisabled}
+                  />
+                  {errors.correspondenceStreet && (
+                    <p className="text-xs text-destructive">
+                      {errors.correspondenceStreet.message as string}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <Label>
+                    Číslo popisné / orientační{" "}
+                    <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    {...register("correspondenceHouseNumber")}
+                    disabled={isDisabled}
+                  />
+                  {errors.correspondenceHouseNumber && (
+                    <p className="text-xs text-destructive">
+                      {errors.correspondenceHouseNumber.message as string}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <Label>
+                    Obec / část obce <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    {...register("correspondenceCity")}
+                    disabled={isDisabled}
+                  />
+                  {errors.correspondenceCity && (
+                    <p className="text-xs text-destructive">
+                      {errors.correspondenceCity.message as string}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <Label>
+                    PSČ <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    {...register("correspondencePostcode")}
+                    disabled={isDisabled}
+                  />
+                  {errors.correspondencePostcode && (
+                    <p className="text-xs text-destructive">
+                      {errors.correspondencePostcode.message as string}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="space-y-4 rounded-md border p-4">

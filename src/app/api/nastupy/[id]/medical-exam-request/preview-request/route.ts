@@ -1,8 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server"
 import { auth } from "@/auth"
 
-import { prisma } from "@/lib/db"
-import { canReadEmploymentDocuments } from "@/lib/rbac"
+import {
+  buildMedicalExamRequestPdf,
+  sanitizeFilename,
+} from "@/lib/medical-exam-request-pdf"
+import { canManageEmploymentDocuments } from "@/lib/rbac"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -22,9 +25,9 @@ export async function GET(
     return NextResponse.json({ message: "Nejste přihlášeni." }, { status: 401 })
   }
 
-  if (!canReadEmploymentDocuments(session.user.role)) {
+  if (!canManageEmploymentDocuments(session.user.role)) {
     return NextResponse.json(
-      { message: "Nemáte oprávnění zobrazit tento dokument." },
+      { message: "Nemáte oprávnění zobrazit náhled." },
       { status: 403 }
     )
   }
@@ -37,24 +40,20 @@ export async function GET(
     )
   }
 
-  const latest = await prisma.medicalExamSignedFile.findFirst({
-    where: { onboardingId },
-    orderBy: { uploadedAt: "desc" },
-    select: { fileName: true, fileData: true },
-  })
+  const built = await buildMedicalExamRequestPdf(onboardingId)
 
-  if (!latest) {
+  if (!built) {
     return NextResponse.json(
-      { message: "Podepsaná žádost ještě nebyla nahrána." },
+      { message: "Nástup nebyl nalezen." },
       { status: 404 }
     )
   }
 
-  return new Response(new Uint8Array(latest.fileData), {
+  return new Response(new Uint8Array(built.buffer), {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${latest.fileName}"`,
+      "Content-Disposition": `inline; filename="Nahled-zadosti-o-pracovnelekarskou-prohlidku-${sanitizeFilename(built.employeeName)}.pdf"`,
       "Cache-Control": "no-store",
     },
   })

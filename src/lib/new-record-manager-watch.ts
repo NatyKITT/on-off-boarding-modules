@@ -9,7 +9,7 @@ import {
   getHrRecipientsFromEnv,
 } from "@/lib/probation-evaluation-request"
 
-export type NewRecordKind = "ONBOARDING" | "OFFBOARDING"
+export type NewRecordKind = "ONBOARDING" | "OFFBOARDING" | "EMPLOYEE_CHANGE"
 
 export type NewRecordUpdateReason =
   | "FIELDS_CHANGED"
@@ -178,6 +178,63 @@ export async function findLatestManagerNoticeInfo(
   return null
 }
 
+export async function findLatestManagerNoticeInfoBulk(
+  kind: NewRecordKind
+): Promise<Map<number, { sentAt: string; sentBy: string | null }>> {
+  const jobs = await prisma.mailQueue.findMany({
+    where: {
+      type: "NEW_RECORD_MANAGER_NOTICE",
+      status: { in: ACTIVE_MAIL_STATUSES },
+    },
+    select: { payload: true, createdAt: true, sentAt: true },
+    orderBy: { id: "asc" },
+    take: 5000,
+  })
+
+  const result = new Map<number, { sentAt: string; sentBy: string | null }>()
+
+  for (const job of jobs) {
+    const payload = getPayloadRecord(job.payload)
+
+    if (payload.kind !== kind) continue
+
+    const recordId = asNumber(payload.recordId)
+    if (recordId === null) continue
+
+    result.set(recordId, {
+      sentAt: (job.sentAt ?? job.createdAt).toISOString(),
+      sentBy: asString(payload.createdByName) ?? asString(payload.createdBy),
+    })
+  }
+
+  return result
+}
+
+async function logManagerNoticeSent(args: {
+  kind: NewRecordKind
+  recordId: number
+  userId: string
+  to: string
+  subject?: string | null
+}) {
+  const data = {
+    employeeId: args.recordId,
+    userId: args.userId,
+    action: "MAIL_ENQUEUED" as const,
+    field: "NEW_RECORD_MANAGER_NOTICE",
+    oldValue: null,
+    newValue: JSON.stringify({ to: args.to, subject: args.subject ?? null }),
+  }
+
+  if (args.kind === "ONBOARDING") {
+    await prisma.onboardingChangeLog.create({ data })
+  } else if (args.kind === "OFFBOARDING") {
+    await prisma.offboardingChangeLog.create({ data })
+  } else {
+    await prisma.employeeChangeLog.create({ data })
+  }
+}
+
 export async function queueManagerChangeNotice(args: {
   kind: NewRecordKind
   recordId: number
@@ -186,9 +243,9 @@ export async function queueManagerChangeNotice(args: {
   changeSummary?: string[] | null
   employeeName: string
   employeePersonalNumber: string | null
-  employeePosition: string
-  employeeDepartment: string
-  employeeUnitName: string
+  employeePosition: string | null
+  employeeDepartment: string | null
+  employeeUnitName: string | null
   plannedDate: string | null
   recordLink: string | null
   createdBy: string
@@ -219,6 +276,13 @@ export async function queueManagerChangeNotice(args: {
     },
   })
 
+  await logManagerNoticeSent({
+    kind: args.kind,
+    recordId: args.recordId,
+    userId: args.createdBy,
+    to: args.to,
+  })
+
   return job.id
 }
 
@@ -228,9 +292,9 @@ export async function queueManagerAssignedNotice(args: {
   managerEmail: string
   employeeName: string
   employeePersonalNumber: string | null
-  employeePosition: string
-  employeeDepartment: string
-  employeeUnitName: string
+  employeePosition: string | null
+  employeeDepartment: string | null
+  employeeUnitName: string | null
   plannedDate: string | null
   recordLink: string
   createdBy: string
@@ -259,6 +323,13 @@ export async function queueManagerAssignedNotice(args: {
     },
   })
 
+  await logManagerNoticeSent({
+    kind: args.kind,
+    recordId: args.recordId,
+    userId: args.createdBy,
+    to: args.managerEmail,
+  })
+
   return job.id
 }
 
@@ -272,6 +343,7 @@ export const RELEVANT_CHANGE_FIELD_LABELS: Record<string, string> = {
   unitName: "Oddělení",
   plannedStart: "Plánovaný nástup",
   plannedEnd: "Plánovaný odchod",
+  effectiveDate: "Účinnost",
   supervisorEmail: "Vedoucí odboru",
 }
 
@@ -343,9 +415,9 @@ export async function performManagerChangeNotification(args: {
   current: {
     employeeName: string
     employeePersonalNumber: string | null
-    employeePosition: string
-    employeeDepartment: string
-    employeeUnitName: string
+    employeePosition: string | null
+    employeeDepartment: string | null
+    employeeUnitName: string | null
     plannedDate: string | null
     supervisorEmail: string | null
     recordLink: string | null
@@ -498,7 +570,11 @@ export async function performManagerChangeNotification(args: {
     args.current.employeeUnitName
   )
   compareField(
-    args.kind === "ONBOARDING" ? "Plánovaný nástup" : "Plánovaný odchod",
+    args.kind === "ONBOARDING"
+      ? "Plánovaný nástup"
+      : args.kind === "OFFBOARDING"
+        ? "Plánovaný odchod"
+        : "Účinnost",
     previousNotice.plannedDate,
     args.current.plannedDate
   )
@@ -541,9 +617,9 @@ async function queueMissingManagerReminder(args: {
   hrRecipients: string[]
   employeeName: string
   employeePersonalNumber: string | null
-  employeePosition: string
-  employeeDepartment: string
-  employeeUnitName: string
+  employeePosition: string | null
+  employeeDepartment: string | null
+  employeeUnitName: string | null
   plannedDate: string | null
   recordLink: string
   notifications: string[]
@@ -600,9 +676,9 @@ async function queueManagerNotice(args: {
   hrRecipients: string[]
   employeeName: string
   employeePersonalNumber: string | null
-  employeePosition: string
-  employeeDepartment: string
-  employeeUnitName: string
+  employeePosition: string | null
+  employeeDepartment: string | null
+  employeeUnitName: string | null
   plannedDate: string | null
   recordLink: string
   notifications: string[]
@@ -642,6 +718,13 @@ async function queueManagerNotice(args: {
     },
   })
 
+  await logManagerNoticeSent({
+    kind: args.kind,
+    recordId: args.recordId,
+    userId: "system-cron",
+    to: args.managerEmail,
+  })
+
   args.notifications.push(
     `manager_notice_queued:${args.kind}:${args.recordId}:${job.id}`
   )
@@ -669,7 +752,7 @@ export async function ensureOnboardingManagerWatchJobs(req: NextRequest) {
 
   for (const record of candidates) {
     const employeeName = buildFullName(record)
-    const recordLink = `${baseUrl}/nastupy/${record.id}`
+    const recordLink = `${baseUrl}/nastupy?highlight=${record.id}`
 
     if (!record.supervisorEmail) {
       if (hrRecipients.length === 0) {
@@ -738,7 +821,7 @@ export async function ensureOffboardingManagerWatchJobs(req: NextRequest) {
 
   for (const record of candidates) {
     const employeeName = buildFullName(record)
-    const recordLink = `${baseUrl}/odchody/${record.id}`
+    const recordLink = `${baseUrl}/odchody?highlight=${record.id}`
 
     if (!record.supervisorEmail) {
       if (hrRecipients.length === 0) {
@@ -774,6 +857,78 @@ export async function ensureOffboardingManagerWatchJobs(req: NextRequest) {
       employeeDepartment: record.department,
       employeeUnitName: record.unitName,
       plannedDate: record.plannedEnd?.toISOString() ?? null,
+      recordLink,
+      notifications,
+    })
+  }
+
+  return {
+    processed: queued,
+    queued,
+    watchSince: since.toISOString(),
+    notifications,
+  }
+}
+
+export async function ensureEmployeeChangeManagerWatchJobs(req: NextRequest) {
+  const now = new Date()
+  const baseUrl = getAppBaseUrlFromRequest(req)
+  const hrRecipients = getHrRecipientsFromEnv()
+  const since = await getOrInitWatchSince(now)
+  const reminderDate = startOfDay(now).toISOString().slice(0, 10)
+
+  const notifications: string[] = []
+  let queued = 0
+
+  const candidates = await prisma.employeeChange.findMany({
+    where: {
+      deletedAt: null,
+      status: { not: "CANCELLED" },
+      createdAt: { gte: since },
+    },
+  })
+
+  for (const record of candidates) {
+    const employeeName = buildFullName(record)
+    const recordLink = `${baseUrl}/zmeny?highlight=${record.id}`
+    const employeeDepartment = record.newDepartment ?? record.oldDepartment
+    const employeeUnitName = record.newUnitName ?? record.oldUnitName
+    const employeePosition = record.newPositionName ?? record.oldPositionName
+
+    if (!record.supervisorEmail) {
+      if (hrRecipients.length === 0) {
+        notifications.push(`missing_manager_skipped_no_hr:${record.id}`)
+        continue
+      }
+
+      queued += await queueMissingManagerReminder({
+        kind: "EMPLOYEE_CHANGE",
+        recordId: record.id,
+        reminderDate,
+        hrRecipients,
+        employeeName,
+        employeePersonalNumber: record.personalNumber,
+        employeePosition,
+        employeeDepartment,
+        employeeUnitName,
+        plannedDate: record.effectiveDate.toISOString(),
+        recordLink,
+        notifications,
+      })
+      continue
+    }
+
+    queued += await queueManagerNotice({
+      kind: "EMPLOYEE_CHANGE",
+      recordId: record.id,
+      managerEmail: record.supervisorEmail,
+      hrRecipients,
+      employeeName,
+      employeePersonalNumber: record.personalNumber,
+      employeePosition,
+      employeeDepartment,
+      employeeUnitName,
+      plannedDate: record.effectiveDate.toISOString(),
       recordLink,
       notifications,
     })

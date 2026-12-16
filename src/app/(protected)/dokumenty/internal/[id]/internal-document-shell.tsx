@@ -66,19 +66,6 @@ type Props = {
   prefillSuggestion?: PrefillSuggestion | null
 }
 
-function docTypeLabel(type: EmploymentDocumentType) {
-  switch (type) {
-    case "AFFIDAVIT":
-      return "Čestné prohlášení"
-    case "PERSONAL_QUESTIONNAIRE":
-      return "Osobní dotazník"
-    case "PAYROLL_INFO":
-      return "Dotazník pro vedení mzdové agendy"
-    default:
-      return type
-  }
-}
-
 function formatDateTime(value?: Date | string | null) {
   if (!value) return null
 
@@ -133,10 +120,6 @@ export function InternalDocumentShell({
     return buildEmployeeMeta(doc.onboarding)
   }, [doc.onboarding])
 
-  const titleName = employeeMeta?.fullName?.trim()
-  const departmentText = employeeMeta?.department?.trim()
-  const positionText = employeeMeta?.position?.trim()
-  const unitText = employeeMeta?.unitName?.trim()
   const readOnly = doc.isLocked || !canEdit || !editing
   const canRequestEdit = alreadyFilled && !editing && !doc.isLocked && canEdit
   const canCancelEdit = alreadyFilled && editing && !doc.isLocked && canEdit
@@ -388,85 +371,75 @@ export function InternalDocumentShell({
         )}
       </div>
 
-      <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/30">
-        <p className="text-lg font-medium text-slate-500 dark:text-slate-400">
-          Interní zobrazení – {docTypeLabel(doc.type)}
-        </p>
+      {(() => {
+        const edited = wasEditedAfterCompletion(
+          doc.completedAt,
+          doc.lastEditedAt
+        )
+        const hasStatusLine =
+          Boolean(doc.completedAt) ||
+          (edited && Boolean(doc.lastEditedAt)) ||
+          (edited && Boolean(doc.lastEditSummary)) ||
+          canRequestEdit
+        const showBox =
+          hasStatusLine ||
+          doc.isLocked ||
+          (!doc.isLocked && !canEdit) ||
+          Boolean(error)
 
-        <div className="rounded-md border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-background">
-          <h1 className="text-lg font-semibold text-foreground">
-            {titleName || "Zaměstnanec"}
-          </h1>
+        if (!showBox) return null
 
-          {(positionText || departmentText || unitText) && (
-            <p className="text-sm text-muted-foreground">
-              {positionText ? <span>{positionText}</span> : null}
-              {positionText && departmentText ? <span> · </span> : null}
-              {departmentText ? <span>{departmentText}</span> : null}
-              {(positionText || departmentText) && unitText ? (
-                <span> · </span>
-              ) : null}
-              {unitText ? <span>{unitText}</span> : null}
-            </p>
-          )}
-        </div>
+        return (
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/30">
+            {hasStatusLine && (
+              <div className="space-y-0.5 text-xs text-muted-foreground">
+                {doc.completedAt && (
+                  <p>
+                    Vyplněno: {formatDateTime(doc.completedAt)}
+                    {!edited && doc.lastEditedBy ? `, ${doc.lastEditedBy}` : ""}
+                  </p>
+                )}
+                {edited && doc.lastEditedAt && (
+                  <p>
+                    Naposledy upraveno: {formatDateTime(doc.lastEditedAt)}
+                    {doc.lastEditedBy ? `, ${doc.lastEditedBy}` : ""}
+                  </p>
+                )}
+                {edited && doc.lastEditSummary && (
+                  <p>Změny: {doc.lastEditSummary}</p>
+                )}
+                {canRequestEdit && (
+                  <p>
+                    Dokument je zobrazen pouze pro čtení, pro úpravy klikněte na
+                    tlačítko „Odemknout pro úpravy“.
+                  </p>
+                )}
+              </div>
+            )}
 
-        {(() => {
-          const edited = wasEditedAfterCompletion(
-            doc.completedAt,
-            doc.lastEditedAt
-          )
+            {doc.isLocked && (
+              <div className="flex items-center justify-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
+                <Lock className="size-3" />
+                Dokument je uzamčený. Pro úpravy ho nejprve odemkněte v seznamu
+                dokumentů.
+              </div>
+            )}
 
-          if (!doc.completedAt && !doc.lastEditedAt) return null
+            {!doc.isLocked && !canEdit && (
+              <PermissionAlert
+                role={role}
+                message="Nemáte oprávnění dokument upravovat. Dokument je zobrazen pouze pro čtení."
+              />
+            )}
 
-          return (
-            <div className="space-y-0.5 text-xs text-muted-foreground">
-              {doc.completedAt && (
-                <p>
-                  Vyplněno: {formatDateTime(doc.completedAt)}
-                  {!edited && doc.lastEditedBy ? `, ${doc.lastEditedBy}` : ""}
-                </p>
-              )}
-              {edited && doc.lastEditedAt && (
-                <p>
-                  Naposledy upraveno: {formatDateTime(doc.lastEditedAt)}
-                  {doc.lastEditedBy ? `, ${doc.lastEditedBy}` : ""}
-                </p>
-              )}
-              {edited && doc.lastEditSummary && (
-                <p>Změny: {doc.lastEditSummary}</p>
-              )}
-              {canRequestEdit && (
-                <p>
-                  Dokument je zobrazen pouze pro čtení, pro úpravy klikněte na
-                  tlačítko „Odemknout pro úpravy“.
-                </p>
-              )}
-            </div>
-          )
-        })()}
-
-        {doc.isLocked && (
-          <div className="flex items-center justify-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
-            <Lock className="size-3" />
-            Dokument je uzamčený. Pro úpravy ho nejprve odemkněte v seznamu
-            dokumentů.
+            {error && (
+              <p className="text-center text-xs text-red-600" role="alert">
+                {error}
+              </p>
+            )}
           </div>
-        )}
-
-        {!doc.isLocked && !canEdit && (
-          <PermissionAlert
-            role={role}
-            message="Nemáte oprávnění dokument upravovat. Dokument je zobrazen pouze pro čtení."
-          />
-        )}
-
-        {error && (
-          <p className="text-center text-xs text-red-600" role="alert">
-            {error}
-          </p>
-        )}
-      </div>
+        )
+      })()}
 
       <div className="pb-8">{renderForm()}</div>
 

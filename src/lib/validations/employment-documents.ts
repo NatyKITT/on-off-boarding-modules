@@ -670,6 +670,14 @@ export const payrollInfoSchema = z
     permanentCity: requiredTrimmedString("Obec je povinná."),
     permanentPostcode: requiredTrimmedString("PSČ je povinné."),
 
+    useDifferentMailingAddress: requiredBoolean(
+      "Vyberte prosím Ano/Ne (doručovací adresa)."
+    ),
+    correspondenceStreet: optionalTrimmedString,
+    correspondenceHouseNumber: optionalTrimmedString,
+    correspondenceCity: optionalTrimmedString,
+    correspondencePostcode: optionalTrimmedString,
+
     hasChildren: requiredBoolean("Vyberte prosím Ano/Ne (děti)."),
     children: z.array(payrollChildSchema).default([]),
 
@@ -768,6 +776,37 @@ export const payrollInfoSchema = z
           code: z.ZodIssueCode.custom,
           path: ["children"],
           message: "Uveďte alespoň jedno dítě, nebo zvolte „Ne“.",
+        })
+      }
+    }
+
+    if (val.useDifferentMailingAddress === true) {
+      if (!val.correspondenceStreet) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["correspondenceStreet"],
+          message: "Uveďte ulici doručovací adresy.",
+        })
+      }
+      if (!val.correspondenceHouseNumber) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["correspondenceHouseNumber"],
+          message: "Uveďte číslo popisné / orientační doručovací adresy.",
+        })
+      }
+      if (!val.correspondenceCity) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["correspondenceCity"],
+          message: "Uveďte obec doručovací adresy.",
+        })
+      }
+      if (!val.correspondencePostcode) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["correspondencePostcode"],
+          message: "Uveďte PSČ doručovací adresy.",
         })
       }
     }
@@ -918,8 +957,11 @@ export const personalQuestionnaireSchema = z
     ),
     birthSurname: optionalTrimmedString,
 
+    noTitleBefore: z.boolean().default(false),
     titleBefore: optionalTrimmedString,
+    noTitleAfter: z.boolean().default(false),
     titleAfter: optionalTrimmedString,
+    noAcademicDegrees: z.boolean().default(false),
     academicDegrees: optionalTrimmedString,
 
     maritalStatus: z.enum(
@@ -931,6 +973,7 @@ export const personalQuestionnaireSchema = z
     ),
 
     birthDate: dateString,
+    noBirthNumber: z.boolean().default(false),
     birthNumber: optionalTrimmedString,
     birthPlace: requiredTrimmedString("Místo narození je povinné."),
     birthDistrict: requiredTrimmedString("Okres narození je povinný."),
@@ -1033,6 +1076,42 @@ export const personalQuestionnaireSchema = z
         code: z.ZodIssueCode.custom,
         path: ["birthSurname"],
         message: "Uveďte rodné příjmení.",
+      })
+    }
+
+    if (!val.noTitleBefore && !val.titleBefore) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["titleBefore"],
+        message:
+          "Titul před jménem je povinný, nebo zaškrtněte „Nemám titul před jménem“.",
+      })
+    }
+
+    if (!val.noTitleAfter && !val.titleAfter) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["titleAfter"],
+        message:
+          "Titul za jménem je povinný, nebo zaškrtněte „Nemám titul za jménem“.",
+      })
+    }
+
+    if (!val.noAcademicDegrees && !val.academicDegrees) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["academicDegrees"],
+        message:
+          "Vědecká hodnost je povinná, nebo zaškrtněte „Nemám vědeckou hodnost“.",
+      })
+    }
+
+    if (!val.noBirthNumber && !val.birthNumber) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["birthNumber"],
+        message:
+          "Rodné číslo je povinné, nebo zaškrtněte „Nemám přidělené české rodné číslo“.",
       })
     }
 
@@ -1227,3 +1306,14 @@ export const experienceDocumentSchema = z
   })
 
 export type ExperienceDocumentSchema = z.infer<typeof experienceDocumentSchema>
+
+export function getZodObjectKnownKeys(schema: unknown): Set<string> {
+  let current = schema as { _def?: { schema?: unknown }; shape?: unknown }
+
+  while (current?._def?.schema) {
+    current = current._def.schema as typeof current
+  }
+
+  const shape = current?.shape as Record<string, unknown> | undefined
+  return new Set(shape ? Object.keys(shape) : [])
+}

@@ -481,7 +481,7 @@ export function OffboardingDetailPageClient({ data }: Props) {
                 </>
               )}
 
-              <Link href={`/nastupy/${data.linkedOnboarding.id}`}>
+              <Link href={`/nastupy?highlight=${data.linkedOnboarding.id}`}>
                 <Button variant="outline" size="sm" className="mt-1">
                   Otevřít související nástup
                 </Button>

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { format, parseISO, subMonths } from "date-fns"
 import { cs } from "date-fns/locale"
@@ -86,6 +86,7 @@ import {
 } from "@/components/common/bulk-selectable-record-list"
 import { LinkedRecordInfoButton } from "@/components/common/linked-record-info-button"
 import { ListPageSkeleton } from "@/components/common/list-page-skeleton"
+import { ManagerNoticeStatusRow } from "@/components/common/manager-notice-status-row"
 import {
   ManagerNotifyDialog,
   type ManagerNotifyPrompt,
@@ -109,7 +110,12 @@ import { HistoryDialog } from "@/components/history/history-dialog"
 
 type EmployeeChangeInfo = {
   id: number
-  type: "POSITION" | "NAME" | "NAME_AND_POSITION" | "MATERNITY_LEAVE"
+  type:
+    | "POSITION"
+    | "NAME"
+    | "NAME_AND_POSITION"
+    | "MATERNITY_LEAVE"
+    | "RETURN_FROM_MATERNITY_LEAVE"
   status?: "DRAFT" | "APPLIED" | "CANCELLED" | string | null
   effectiveDate?: string | null
   personalNumber?: string | null
@@ -172,6 +178,8 @@ type Departure = {
   supervisorPosition?: string | null
   supervisorDepartment?: string | null
   supervisorUnitName?: string | null
+  managerNoticeSentAt?: string | null
+  managerNoticeSentBy?: string | null
   status?: "NEW" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED"
   probationStopDecision?: "STOP" | "KEEP" | null
 
@@ -180,6 +188,7 @@ type Departure = {
   cancelReason?: string | null
 
   linkedOnboarding?: LinkedOnboardingInfo | null
+  exitChecklistInvitesSentAt?: string | null
 }
 
 function normalizeEmployeeChanges(payload: unknown): EmployeeChangeInfo[] {
@@ -453,7 +462,13 @@ function EmployeeChangeInfoButton({
 
                 {change.type === "MATERNITY_LEAVE" && (
                   <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
-                    Odchod na mateřskou dovolenou
+                    Odchod na mateřskou/rodičovskou dovolenou
+                  </div>
+                )}
+
+                {change.type === "RETURN_FROM_MATERNITY_LEAVE" && (
+                  <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-100">
+                    Návrat z mateřské/rodičovské dovolené
                   </div>
                 )}
 
@@ -643,6 +658,67 @@ function getAllYearsAndMonths(grouped: GroupedData): {
   const months = years.flatMap((year) => Object.keys(grouped[year]))
 
   return { years, months }
+}
+
+function ResponsiveTableShell({
+  children,
+  recordCount,
+}: {
+  children: React.ReactNode
+  recordCount?: number
+}) {
+  const topScrollRef = useRef<HTMLDivElement>(null)
+  const bodyScrollRef = useRef<HTMLDivElement>(null)
+  const [contentWidth, setContentWidth] = useState(0)
+  const isSyncingRef = useRef<"top" | "body" | null>(null)
+  const showTopScroll = typeof recordCount !== "number" || recordCount > 3
+
+  useEffect(() => {
+    if (!showTopScroll) return
+    const body = bodyScrollRef.current
+    if (!body) return
+    const update = () => setContentWidth(body.scrollWidth)
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(body)
+    return () => ro.disconnect()
+  }, [showTopScroll])
+
+  return (
+    <div className="w-full max-w-full">
+      {showTopScroll && (
+        <div
+          ref={topScrollRef}
+          className="w-full overflow-x-auto overscroll-x-contain"
+          style={{ height: 14 }}
+          onScroll={() => {
+            if (isSyncingRef.current === "body") return
+            isSyncingRef.current = "top"
+            if (bodyScrollRef.current && topScrollRef.current) {
+              bodyScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft
+            }
+            isSyncingRef.current = null
+          }}
+        >
+          <div style={{ width: contentWidth, height: 1 }} />
+        </div>
+      )}
+      <div
+        ref={bodyScrollRef}
+        className="w-full max-w-full overflow-x-auto overflow-y-hidden [-webkit-overflow-scrolling:touch] [overscroll-behavior-x:contain] [touch-action:pan-x]"
+        onScroll={() => {
+          if (isSyncingRef.current === "top") return
+          isSyncingRef.current = "body"
+          if (bodyScrollRef.current && topScrollRef.current) {
+            topScrollRef.current.scrollLeft = bodyScrollRef.current.scrollLeft
+          }
+          isSyncingRef.current = null
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  )
 }
 
 interface DepartureTableRowProps {
@@ -913,6 +989,14 @@ const DepartureTableRow: React.FC<DepartureTableRowProps> = ({
           position={departure.supervisorPosition}
           department={departure.supervisorDepartment}
           unitName={departure.supervisorUnitName}
+          footer={
+            departure.supervisorEmail ? (
+              <ManagerNoticeStatusRow
+                sentAt={departure.managerNoticeSentAt}
+                sentBy={departure.managerNoticeSentBy}
+              />
+            ) : undefined
+          }
         />
       </TableCell>
 
@@ -996,8 +1080,16 @@ const DepartureTableRow: React.FC<DepartureTableRowProps> = ({
               size="sm"
               variant="outline"
               onClick={onOpenExitChecklist}
-              title="Výstupní list"
-              className="inline-flex items-center justify-center gap-1 whitespace-nowrap"
+              title={
+                departure.exitChecklistInvitesSentAt
+                  ? "Výstupní list – pozvánky k podpisu odeslány"
+                  : "Výstupní list – pozvánky k podpisu ještě nejsou odeslány"
+              }
+              className={`inline-flex items-center justify-center gap-1 whitespace-nowrap ${
+                departure.exitChecklistInvitesSentAt
+                  ? "border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:text-green-800 dark:border-green-900/60 dark:bg-green-950/30 dark:text-green-400 dark:hover:bg-green-900/40"
+                  : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-400 dark:hover:bg-red-900/40"
+              }`}
             >
               <FileText className="size-4" />
               <span className="hidden sm:inline">Výstupní list</span>
@@ -2758,7 +2850,9 @@ export default function OffboardingPage() {
                             <CollapsibleContent className="mt-2">
                               <Card className="w-full min-w-0 overflow-hidden">
                                 <CardContent className="min-w-0 p-0">
-                                  <div className="w-full max-w-full overflow-x-auto overflow-y-hidden [-webkit-overflow-scrolling:touch] [overscroll-behavior-x:contain] [touch-action:pan-x]">
+                                  <ResponsiveTableShell
+                                    recordCount={monthData.length}
+                                  >
                                     <div className="inline-block min-w-full pr-6">
                                       <Table
                                         disableWrapperScroll
@@ -2843,7 +2937,7 @@ export default function OffboardingPage() {
                                         </TableBody>
                                       </Table>
                                     </div>
-                                  </div>
+                                  </ResponsiveTableShell>
                                 </CardContent>
                               </Card>
                             </CollapsibleContent>
@@ -3052,7 +3146,9 @@ export default function OffboardingPage() {
                             <CollapsibleContent className="mt-2">
                               <Card className="w-full min-w-0 overflow-hidden">
                                 <CardContent className="min-w-0 p-0">
-                                  <div className="w-full max-w-full overflow-x-auto overflow-y-hidden [-webkit-overflow-scrolling:touch] [overscroll-behavior-x:contain] [touch-action:pan-x]">
+                                  <ResponsiveTableShell
+                                    recordCount={monthData.length}
+                                  >
                                     <div className="inline-block min-w-full pr-6">
                                       <Table
                                         disableWrapperScroll
@@ -3138,7 +3234,7 @@ export default function OffboardingPage() {
                                         </TableBody>
                                       </Table>
                                     </div>
-                                  </div>
+                                  </ResponsiveTableShell>
                                 </CardContent>
                               </Card>
                             </CollapsibleContent>
@@ -3288,7 +3384,9 @@ export default function OffboardingPage() {
                             <CollapsibleContent className="mt-2">
                               <Card className="w-full min-w-0 overflow-hidden opacity-60">
                                 <CardContent className="min-w-0 p-0">
-                                  <div className="w-full max-w-full overflow-x-auto overflow-y-hidden [-webkit-overflow-scrolling:touch] [overscroll-behavior-x:contain] [touch-action:pan-x]">
+                                  <ResponsiveTableShell
+                                    recordCount={monthData.length}
+                                  >
                                     <div className="inline-block min-w-full pr-6">
                                       <Table
                                         disableWrapperScroll
@@ -3358,7 +3456,7 @@ export default function OffboardingPage() {
                                         </TableBody>
                                       </Table>
                                     </div>
-                                  </div>
+                                  </ResponsiveTableShell>
                                 </CardContent>
                               </Card>
                             </CollapsibleContent>

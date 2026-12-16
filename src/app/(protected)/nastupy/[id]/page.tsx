@@ -449,7 +449,9 @@ export default function OnboardingDetailPage({ params }: PageProps) {
                 size="sm"
                 className="mt-1"
                 onClick={() =>
-                  router.push(`/odchody/${data.linkedOffboarding?.id}`)
+                  router.push(
+                    `/odchody?highlight=${data.linkedOffboarding?.id}`
+                  )
                 }
               >
                 Otevřít související odchod

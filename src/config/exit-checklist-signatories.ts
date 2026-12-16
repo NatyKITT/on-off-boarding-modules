@@ -40,7 +40,7 @@ export const EXIT_CHECKLIST_SIGNATORIES: ExitChecklistSignatory[] = [
   {
     name: "Bc. Martin Rokos (vedoucí Odd. spisové služby, Kancelář tajemníka)",
     emails: ["mrokos@praha6.cz"],
-    rowKeys: ["centralRegistry"],
+    rowKeys: ["centralRegistry", "espisRokos"],
     defaultSubstitutes: [{ name: "Eva Málková", email: "emalkova@praha6.cz" }],
   },
   {

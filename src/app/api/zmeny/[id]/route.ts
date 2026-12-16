@@ -8,6 +8,10 @@ import {
 import { z, ZodError } from "zod"
 
 import { prisma } from "@/lib/db"
+import {
+  buildManagerNotifyPromptForChanges,
+  buildManagerNotifyPromptForRemoval,
+} from "@/lib/new-record-manager-watch"
 import { canReadEmployeeChanges, canWriteEmployeeChanges } from "@/lib/rbac"
 import { resolveSupervisorPositionByPersonalNumber } from "@/lib/supervisor-snapshot-sync"
 
@@ -349,6 +353,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const existingRec = existing as unknown as Record<string, unknown>
     const dataRec = data as unknown as Record<string, unknown>
+    const changes: Array<{
+      field: string
+      oldValue: string
+      newValue: string
+    }> = []
 
     for (const [key, newValue] of Object.entries(dataRec)) {
       if (newValue === undefined) continue
@@ -357,6 +366,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       const newStr = toStr(newValue)
 
       if (oldStr === newStr) continue
+
+      changes.push({ field: key, oldValue: oldStr, newValue: newStr })
 
       await prisma.employeeChangeLog.create({
         data: {
@@ -370,12 +381,19 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       })
     }
 
+    const managerNotifyPrompt = await buildManagerNotifyPromptForChanges({
+      kind: "EMPLOYEE_CHANGE",
+      recordId: id,
+      changes,
+    })
+
     const counts = await getLinkCounts(updated.personalNumber)
 
     return NextResponse.json({
       status: "success",
       message: "Záznam byl úspěšně aktualizován.",
       data: serializeChange(updated, counts),
+      managerNotifyPrompt,
     })
   } catch (error) {
     if (error instanceof ZodError) {
@@ -433,6 +451,7 @@ export async function DELETE(_: NextRequest, { params }: RouteParams) {
       name: true,
       surname: true,
       deletedAt: true,
+      appliedAt: true,
     },
   })
 
@@ -482,6 +501,15 @@ export async function DELETE(_: NextRequest, { params }: RouteParams) {
     })
   })
 
+  const managerNotifyPrompt =
+    before.appliedAt === null
+      ? await buildManagerNotifyPromptForRemoval({
+          kind: "EMPLOYEE_CHANGE",
+          recordId: before.id,
+          reason: "RECORD_DELETED",
+        })
+      : null
+
   return NextResponse.json({
     status: "success",
     message: "Záznam byl úspěšně smazán.",
@@ -489,5 +517,6 @@ export async function DELETE(_: NextRequest, { params }: RouteParams) {
       id: before.id,
       name: `${before.name} ${before.surname}`,
     },
+    managerNotifyPrompt,
   })
 }

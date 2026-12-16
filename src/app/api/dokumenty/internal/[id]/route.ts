@@ -11,6 +11,7 @@ import {
 } from "@/lib/rbac"
 import {
   affidavitSchema,
+  getZodObjectKnownKeys,
   payrollInfoSchema,
   personalQuestionnaireSchema,
 } from "@/lib/validations/employment-documents"
@@ -342,7 +343,18 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       )
     }
 
-    validatedData = parsed.data
+    const existingData =
+      existing.data &&
+      typeof existing.data === "object" &&
+      !Array.isArray(existing.data)
+        ? (existing.data as Record<string, unknown>)
+        : {}
+    const knownKeys = getZodObjectKnownKeys(schema)
+    const retiredFields = Object.fromEntries(
+      Object.entries(existingData).filter(([key]) => !knownKeys.has(key))
+    )
+
+    validatedData = { ...retiredFields, ...parsed.data }
   }
 
   try {

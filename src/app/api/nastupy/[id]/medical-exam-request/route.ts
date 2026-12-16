@@ -77,6 +77,8 @@ export async function GET(
       medicalExamRequestGeneratedAt: true,
       medicalExamRequestSentAt: true,
       medicalExamRequestSentBy: true,
+      medicalExamSignedByName: true,
+      medicalExamSignedAt: true,
       documentsReadinessStatus: true,
       documentsReadyAt: true,
       documentsLockedAt: true,
@@ -85,11 +87,6 @@ export async function GET(
         where: { type: "PERSONAL_QUESTIONNAIRE" },
         select: { completedAt: true, data: true },
         take: 1,
-      },
-      medicalExamSignedFiles: {
-        orderBy: { uploadedAt: "desc" },
-        take: 1,
-        select: { fileName: true, uploadedAt: true, uploadedBy: true },
       },
     },
   })
@@ -101,6 +98,28 @@ export async function GET(
     )
   }
 
+  const lastSavedLog = await prisma.onboardingChangeLog.findFirst({
+    where: {
+      employeeId: onboardingId,
+      action: "UPDATED",
+      field: "medical_exam_request",
+    },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  })
+
+  const lastSentLog = onboarding.medicalExamRequestSentAt
+    ? await prisma.onboardingChangeLog.findFirst({
+        where: {
+          employeeId: onboardingId,
+          action: "MAIL_SENT",
+          field: "medical_exam_request",
+        },
+        orderBy: { createdAt: "desc" },
+        select: { newValue: true },
+      })
+    : null
+
   const questionnaireData =
     (onboarding.documents[0]?.data as Record<string, unknown> | null) ?? {}
 
@@ -110,35 +129,26 @@ export async function GET(
       ? questionnaireData.birthDate.trim()
       : null
 
-  const questionnaireAddressParts = [
-    [
-      typeof questionnaireData.permanentStreet === "string"
-        ? questionnaireData.permanentStreet.trim()
-        : "",
-      typeof questionnaireData.permanentHouseNumber === "string"
-        ? questionnaireData.permanentHouseNumber.trim()
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" "),
-    [
-      typeof questionnaireData.permanentPostcode === "string"
-        ? questionnaireData.permanentPostcode.trim()
-        : "",
-      typeof questionnaireData.permanentCity === "string"
-        ? questionnaireData.permanentCity.trim()
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" "),
-  ].filter(Boolean)
-  const questionnaireAddress = questionnaireAddressParts.length
-    ? questionnaireAddressParts.join(", ")
-    : null
+  const questionnaireStreet =
+    typeof questionnaireData.permanentStreet === "string"
+      ? questionnaireData.permanentStreet.trim()
+      : null
+  const questionnaireHouseNumber =
+    typeof questionnaireData.permanentHouseNumber === "string"
+      ? questionnaireData.permanentHouseNumber.trim()
+      : null
+  const questionnairePostcode =
+    typeof questionnaireData.permanentPostcode === "string"
+      ? questionnaireData.permanentPostcode.trim()
+      : null
+  const questionnaireCity =
+    typeof questionnaireData.permanentCity === "string"
+      ? questionnaireData.permanentCity.trim()
+      : null
 
   return NextResponse.json({
     data: {
-      positionNameSuggestion: onboarding.positionName,
+      positionSuggestion: onboarding.positionName,
       medicalExamJobTitle: onboarding.medicalExamJobTitle,
       medicalExamJobDescription: onboarding.medicalExamJobDescription,
       medicalExamWorkRegime: onboarding.medicalExamWorkRegime,
@@ -155,11 +165,17 @@ export async function GET(
       medicalExamRequestGeneratedAt: onboarding.medicalExamRequestGeneratedAt,
       medicalExamRequestSentAt: onboarding.medicalExamRequestSentAt,
       medicalExamRequestSentBy: onboarding.medicalExamRequestSentBy,
+      medicalExamRequestSentMessage: lastSentLog?.newValue ?? null,
+      medicalExamLastSavedAt: lastSavedLog?.createdAt ?? null,
+      medicalExamSignedByName: onboarding.medicalExamSignedByName,
+      medicalExamSignedAt: onboarding.medicalExamSignedAt,
       personalQuestionnaireCompletedAt:
         onboarding.documents[0]?.completedAt ?? null,
       questionnaireBirthDate,
-      questionnaireAddress,
-      medicalExamSignedFile: onboarding.medicalExamSignedFiles[0] ?? null,
+      questionnaireStreet,
+      questionnaireHouseNumber,
+      questionnairePostcode,
+      questionnaireCity,
       documentsReadinessStatus: onboarding.documentsReadinessStatus,
       documentsReadyAt: onboarding.documentsReadyAt,
       documentsLockedAt: onboarding.documentsLockedAt,
@@ -205,7 +221,10 @@ export async function PATCH(
 
   const existing = await prisma.employeeOnboarding.findFirst({
     where: { id: onboardingId, deletedAt: null },
-    select: { id: true, documentsReadinessStatus: true },
+    select: {
+      id: true,
+      documentsReadinessStatus: true,
+    },
   })
 
   if (!existing) {
@@ -268,6 +287,8 @@ export async function PATCH(
         medicalExamSelfArranged: true,
         medicalExamBirthDate: true,
         medicalExamAddress: true,
+        medicalExamSignedAt: true,
+        medicalExamSignedByName: true,
       },
     })
 

@@ -51,7 +51,12 @@ function isValidEmail(value: string): boolean {
 }
 type Mode = "selected" | "all" | "unsentOnly"
 type RecordKind = "planned" | "actual"
-type ChangeType = "POSITION" | "NAME" | "NAME_AND_POSITION" | "MATERNITY_LEAVE"
+type ChangeType =
+  | "POSITION"
+  | "NAME"
+  | "NAME_AND_POSITION"
+  | "MATERNITY_LEAVE"
+  | "RETURN_FROM_MATERNITY_LEAVE"
 
 type PersonRow = {
   id: number
@@ -129,6 +134,7 @@ const ALL_CHANGE_TYPES: ChangeType[] = [
   "NAME",
   "NAME_AND_POSITION",
   "MATERNITY_LEAVE",
+  "RETURN_FROM_MATERNITY_LEAVE",
 ]
 
 function toggleInArray<T>(arr: T[], val: T): T[] {
@@ -1234,7 +1240,20 @@ export function CombinedReportModal({
                           )
                         }
                       />
-                      Mateřská dovolená
+                      Odchod na mateřskou/rodičovskou dovolenou
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={changeTypes.includes(
+                          "RETURN_FROM_MATERNITY_LEAVE"
+                        )}
+                        onCheckedChange={() =>
+                          setChangeTypes((prev) =>
+                            toggleInArray(prev, "RETURN_FROM_MATERNITY_LEAVE")
+                          )
+                        }
+                      />
+                      Návrat z mateřské/rodičovské dovolené
                     </label>
                   </div>
                 </div>

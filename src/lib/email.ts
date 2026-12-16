@@ -3,7 +3,18 @@ import { format } from "date-fns"
 import { cs } from "date-fns/locale"
 import { Resend } from "resend"
 
+import {
+  ONBOARDING_INFO_BREAKS_TEXT,
+  ONBOARDING_INFO_MEETING_ADDRESS,
+  ONBOARDING_INFO_MEETING_PLACE,
+  ONBOARDING_INFO_PAY_TEXT,
+  ONBOARDING_INFO_WORK_SCHEDULE_NOTE,
+  ONBOARDING_INFO_WORK_SCHEDULE_TABLES,
+  type WorkScheduleTable,
+} from "@/config/onboarding-info-items"
+
 import { buildCalendarLinksHtml, buildIcsCalendar } from "@/lib/calendar-link"
+import { genderedPastVerb } from "@/lib/czech-gender"
 import { formatDayCountCs } from "@/lib/dates"
 import { prisma } from "@/lib/db"
 import { getEmployeeChangeDetailLabel } from "@/lib/employment-linking"
@@ -14,6 +25,7 @@ import {
   type ExitChecklistRoleSection,
 } from "@/lib/exit-checklist-role-notes"
 import { joinNameWithTitles } from "@/lib/format-name"
+import { splitOnboardingInfoItemBoldLead } from "@/lib/onboarding-info"
 
 const resend = process.env.RESEND_API_KEY
   ? new Resend(process.env.RESEND_API_KEY)
@@ -176,6 +188,10 @@ function escapeHtml(value: string | number | null | undefined): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;")
+}
+
+function escapeHtmlNoBreak(value: string | number | null | undefined): string {
+  return escapeHtml(value).replace(/ /g, "&nbsp;")
 }
 
 function renderMultilineHtml(value: string): string {
@@ -651,21 +667,51 @@ function renderAgendaItemsBoxHtml(
   `
 }
 
+function renderOnboardingInfoItemsBoxHtml(
+  intro: string,
+  items: string[],
+  bgLight: string
+): string {
+  return `
+  <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 16px 0;">
+    <tr>
+      <td style="background-color:${bgLight};border:1px solid #bfe3dc;border-radius:8px;padding:12px 16px;font-family:${EMAIL_FONT_FAMILY};">
+        <p style="margin:0 0 6px 0;font-size:13px;font-weight:bold;color:#082B2A;">
+          ${escapeHtml(intro)}
+        </p>
+        <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.6;color:#374151;">
+          ${items
+            .map((item) => {
+              const { bold, rest } = splitOnboardingInfoItemBoldLead(item)
+              return `<li><strong>${escapeHtml(bold)}</strong>${escapeHtml(rest)}</li>`
+            })
+            .join("")}
+        </ul>
+      </td>
+    </tr>
+  </table>
+  `
+}
+
 function agendaItemsTextLines(intro: string, items: string[]): string[] {
   return [intro, ...items.map((item) => `- ${item}`), ""]
 }
 
 function renderInfoBubbleHtml(args: {
   bgLight: string
+  rowBgLight?: string
   borderColor?: string
   titleColor?: string
   title: string
   introHtml?: string
   rows?: Array<{ label: string; value: string }>
+  rowLabelWidth?: number
   bodyHtml?: string
 }) {
   const borderColor = args.borderColor ?? "#bfe3dc"
   const titleColor = args.titleColor ?? "#082B2A"
+  const rowBgLight = args.rowBgLight ?? args.bgLight
+  const rowLabelWidth = args.rowLabelWidth ?? 160
 
   return `
   <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 16px 0;">
@@ -680,14 +726,15 @@ function renderInfoBubbleHtml(args: {
             ? `
         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 8px 0;border:1px solid #d9ece7;border-radius:8px;overflow:hidden;border-collapse:separate;">
           ${args.rows
-            .map(
-              (row, index) => `
-          <tr bgcolor="${index % 2 === 0 ? args.bgLight : "#ffffff"}" style="background-color:${index % 2 === 0 ? args.bgLight : "#ffffff"};">
-            <td style="padding:10px 16px;font-size:11px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:1px;width:160px;">${escapeHtml(row.label)}</td>
-            <td style="padding:10px 16px;font-size:14px;line-height:1.4;color:#082B2A;font-weight:700;">${escapeHtml(row.value)}</td>
+            .map((row, index) => {
+              const bg = index % 2 === 0 ? rowBgLight : "#ffffff"
+              return `
+          <tr bgcolor="${bg}" style="background-color:${bg};">
+            <td bgcolor="${bg}" style="background-color:${bg};padding:10px 12px;font-size:11px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:1px;width:${rowLabelWidth}px;">${escapeHtml(row.label)}</td>
+            <td bgcolor="${bg}" style="background-color:${bg};padding:10px 16px;font-size:14px;line-height:1.4;color:#082B2A;font-weight:700;">${escapeHtml(row.value)}</td>
           </tr>
           `
-            )
+            })
             .join("")}
         </table>
         `
@@ -921,19 +968,6 @@ export function buildMonthlyReportSubject(
   return `Přehled personálních změn – ${monthLabel}`
 }
 
-function buildEmailRecordCalendarEvent(r: EmailRecord) {
-  const iso = toIsoDateOnly(r.date)
-  if (!iso) return null
-
-  const kind = r.type === "onboarding" ? "Nástup" : "Odchod"
-
-  return {
-    title: `${kind} – ${formatName(r)}`,
-    description: [r.position, r.department].filter(Boolean).join(", "),
-    date: iso,
-  }
-}
-
 function pluralCountCs(
   n: number,
   one: string,
@@ -948,16 +982,26 @@ function pluralCountCs(
 
 function buildAggregatedCalendarEvents(
   records: EmailRecord[],
-  changes: EmployeeChangeEmailRecord[] = []
+  maternityChanges: EmployeeChangeEmailRecord[] = []
 ) {
-  type Bucket = { onboarding: number; offboarding: number; maternity: number }
+  type Bucket = {
+    onboarding: number
+    offboarding: number
+    maternityLeave: number
+    returnFromMaternityLeave: number
+  }
   const byDate = new Map<string, Bucket>()
 
   const getBucket = (iso: string) => {
     const existing = byDate.get(iso)
     if (existing) return existing
 
-    const created: Bucket = { onboarding: 0, offboarding: 0, maternity: 0 }
+    const created: Bucket = {
+      onboarding: 0,
+      offboarding: 0,
+      maternityLeave: 0,
+      returnFromMaternityLeave: 0,
+    }
     byDate.set(iso, created)
     return created
   }
@@ -971,13 +1015,18 @@ function buildAggregatedCalendarEvents(
     else bucket.offboarding += 1
   }
 
-  for (const c of changes) {
-    if (c.type !== "MATERNITY_LEAVE") continue
+  for (const c of maternityChanges) {
+    if (
+      c.type !== "MATERNITY_LEAVE" &&
+      c.type !== "RETURN_FROM_MATERNITY_LEAVE"
+    )
+      continue
 
     const iso = toIsoDateOnly(c.effectiveDate)
     if (!iso) continue
 
-    getBucket(iso).maternity += 1
+    if (c.type === "MATERNITY_LEAVE") getBucket(iso).maternityLeave += 1
+    else getBucket(iso).returnFromMaternityLeave += 1
   }
 
   return Array.from(byDate.entries())
@@ -994,13 +1043,23 @@ function buildAggregatedCalendarEvents(
           pluralCountCs(bucket.offboarding, "odchod", "odchody", "odchodů")
         )
       }
-      if (bucket.maternity > 0) {
+      if (bucket.maternityLeave > 0) {
         parts.push(
           pluralCountCs(
-            bucket.maternity,
-            "odchod na mateřskou",
-            "odchody na mateřskou",
-            "odchodů na mateřskou"
+            bucket.maternityLeave,
+            "odchod na mateřskou/rodičovskou dovolenou",
+            "odchody na mateřskou/rodičovskou dovolenou",
+            "odchodů na mateřskou/rodičovskou dovolenou"
+          )
+        )
+      }
+      if (bucket.returnFromMaternityLeave > 0) {
+        parts.push(
+          pluralCountCs(
+            bucket.returnFromMaternityLeave,
+            "návrat z mateřské/rodičovské dovolené",
+            "návraty z mateřské/rodičovské dovolené",
+            "návratů z mateřské/rodičovské dovolené"
           )
         )
       }
@@ -1122,18 +1181,11 @@ function renderNastupyOdchodyTablePlanned(
               style="padding: 13px; width: 120px; font-weight: 600; text-transform: uppercase; font-size:11px; color: #ffffff;">
             ${dateHeader}
           </th>
-
-          <th align="left"
-              style="padding: 13px; width: 120px; font-weight: 600; text-transform: uppercase; font-size:11px; color: #ffffff;">
-            Kalendář
-          </th>
         </tr>
       </thead>
       <tbody>
         ${rows
           .map((r, i) => {
-            const calendarEvent = buildEmailRecordCalendarEvent(r)
-
             return `
           <tr bgcolor="${i % 2 === 0 ? "#ffffff" : "#f9fafb"}"
               style="background-color: ${i % 2 === 0 ? "#ffffff" : "#f9fafb"};">
@@ -1161,10 +1213,6 @@ function renderNastupyOdchodyTablePlanned(
             <td style="padding: 13px; border-bottom: 1px solid #e5e7eb; white-space: nowrap; font-variant-numeric: tabular-nums; color: #111827;">
               ${fmtDate(r.date)}
             </td>
-
-            <td style="padding: 13px; border-bottom: 1px solid #e5e7eb; white-space: nowrap;">
-              ${calendarEvent ? buildCalendarLinksHtml(calendarEvent) : "—"}
-            </td>
           </tr>
         `
           })
@@ -1173,6 +1221,46 @@ function renderNastupyOdchodyTablePlanned(
     </table>
   `,
     22
+  )
+}
+
+function renderAggregatedCalendarActionsHtml(
+  records: EmailRecord[],
+  maternityChanges: EmployeeChangeEmailRecord[] = []
+): string {
+  const events = buildAggregatedCalendarEvents(records, maternityChanges)
+  if (!events.length) return ""
+
+  const rows = events
+    .map(
+      (event) => `
+        <tr>
+          <td style="padding:8px 12px;font-size:12px;color:#082B2A;border-bottom:1px solid #d9ece7;">
+            <strong>${fmtDate(event.date)}</strong> – ${escapeHtml(
+              event.title.replace(/^Personální změny – /, "")
+            )}
+          </td>
+          <td style="padding:8px 12px;border-bottom:1px solid #d9ece7;white-space:nowrap;text-align:right;">
+            ${buildCalendarLinksHtml(event)}
+          </td>
+        </tr>
+      `
+    )
+    .join("")
+
+  return wrapWithBottomSpacing(
+    `
+    <table border="0" cellpadding="0" cellspacing="0" width="100%"
+      style="border:1px solid #d9ece7;border-radius:8px;overflow:hidden;border-collapse:separate;">
+      <tr bgcolor="#E5F5F2" style="background-color:#E5F5F2;">
+        <td colspan="2" style="padding:8px 12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;color:#00847C;">
+          Přidat předpokládané termíny do kalendáře
+        </td>
+      </tr>
+      ${rows}
+    </table>
+  `,
+    18
   )
 }
 
@@ -1306,6 +1394,8 @@ export async function renderMonthlyReportHtml(args: {
 
               <tr>
                 <td bgcolor="#ffffff" style="padding: 26px 22px; background-color: #ffffff; font-family: ${EMAIL_FONT_FAMILY};">
+                  ${kind === "planned" ? renderAggregatedCalendarActionsHtml(records) : ""}
+
                   ${
                     onboardings.length
                       ? `
@@ -1366,7 +1456,12 @@ export async function renderMonthlyReportHtml(args: {
 
 export type EmployeeChangeEmailRecord = {
   id: number
-  type: "POSITION" | "NAME" | "NAME_AND_POSITION" | "MATERNITY_LEAVE"
+  type:
+    | "POSITION"
+    | "NAME"
+    | "NAME_AND_POSITION"
+    | "MATERNITY_LEAVE"
+    | "RETURN_FROM_MATERNITY_LEAVE"
   status: string
   audience?: string | null
 
@@ -1527,14 +1622,22 @@ function renderNewValueBox(fieldLabel: string, value: string) {
 function renderEmployeeChangeBubbles(
   record: EmployeeChangeEmailRecord
 ): string {
-  if (record.type === "MATERNITY_LEAVE") {
+  if (
+    record.type === "MATERNITY_LEAVE" ||
+    record.type === "RETURN_FROM_MATERNITY_LEAVE"
+  ) {
+    const label =
+      record.type === "MATERNITY_LEAVE"
+        ? "Odchod na mateřskou/rodičovskou dovolenou"
+        : "Návrat z mateřské/rodičovské dovolené"
+
     return `
       <div style="display:inline-block;background-color:#E5F5F2;border:1px solid #00847C;border-radius:8px;padding:8px 10px;font-family:${EMAIL_FONT_FAMILY};">
         <div style="margin-bottom:4px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;color:#00847C;">
           Nová hodnota
         </div>
         <div style="font-size:12px;font-weight:700;color:#00847C;">
-          Odchod na mateřskou dovolenou
+          ${label}
         </div>
       </div>
     `
@@ -1562,21 +1665,6 @@ export function buildCombinedReportIcsAttachment(
     args.records ?? [],
     args.changes ?? []
   )
-
-  if (!events.length) return null
-
-  return {
-    filename,
-    content: Buffer.from(buildIcsCalendar(events), "utf-8"),
-    contentType: "text/calendar",
-  }
-}
-
-export function buildEmployeeChangeRecordsIcsAttachment(
-  records: EmployeeChangeEmailRecord[],
-  filename = "udalosti-zmeny.ics"
-): { filename: string; content: Buffer; contentType: string } | null {
-  const events = buildAggregatedCalendarEvents([], records)
 
   if (!events.length) return null
 
@@ -1929,6 +2017,19 @@ export async function renderCombinedReportHtml(args: {
     offboardingPresence === "mixed" ? "Odchody – uskutečněné" : "Odchody"
 
   const sections: string[] = []
+
+  const gatedMaternityChanges = changes.filter((c) => {
+    if (c.type === "MATERNITY_LEAVE") return offboardingsPlanned.length > 0
+    if (c.type === "RETURN_FROM_MATERNITY_LEAVE")
+      return onboardingsPlanned.length > 0
+    return false
+  })
+
+  const aggregatedCalendarHtml = renderAggregatedCalendarActionsHtml(
+    [...onboardingsPlanned, ...offboardingsPlanned],
+    gatedMaternityChanges
+  )
+  if (aggregatedCalendarHtml) sections.push(aggregatedCalendarHtml)
 
   sections.push(
     renderNastupyOdchodySection({
@@ -4928,7 +5029,7 @@ export async function sendSystemNotificationEmail(args: {
   })
 }
 
-type NewRecordKind = "ONBOARDING" | "OFFBOARDING"
+type NewRecordKind = "ONBOARDING" | "OFFBOARDING" | "EMPLOYEE_CHANGE"
 
 const NEW_RECORD_KIND_LABELS: Record<
   NewRecordKind,
@@ -4945,6 +5046,12 @@ const NEW_RECORD_KIND_LABELS: Record<
     noun: "odchod",
     dateLabel: "Plánovaný odchod",
     buttonLabel: "Otevřít odchod",
+  },
+  EMPLOYEE_CHANGE: {
+    banner: "Zaměstnanecká změna",
+    noun: "záznam zaměstnanecké změny",
+    dateLabel: "Účinnost",
+    buttonLabel: "Otevřít změnu",
   },
 }
 
@@ -5126,7 +5233,7 @@ export async function sendNewRecordManagerNoticeEmail(args: {
 
   const intro = `byl zaevidován nový předpokládaný ${labels.noun}, u kterého jste přiřazeni jako vedoucí odboru:`
 
-  const loginNote = `Pro zobrazení podrobností se přihlaste svým firemním Google účtem (@praha6.cz) – většina vedoucích má v aplikaci přístup v režimu pouze pro čtení. Pokud se po přihlášení do aplikace nedostanete, obraťte se na administrátora aplikace, případně na Personální oddělení (kontakty níže). Pokud potřebujete více informací, můžete si zobrazit tento ${labels.noun} v aplikaci.`
+  const loginNote = `Pokud budete potřebovat více informací, můžete se přihlásit do aplikace svým firemním Google účtem (@praha6.cz).`
 
   const infoTable = renderInfoTable(bgLight, [
     { label: "Zaměstnanec", value: args.employeeName, strong: true },
@@ -5321,7 +5428,7 @@ export async function sendNewRecordManagerUpdateEmail(args: {
 
   const showLink = args.reason !== "MANAGER_REMOVED"
   const recordLink = showLink ? args.recordLink?.trim() || null : null
-  const loginNote = `Pro zobrazení podrobností se přihlaste svým firemním Google účtem (@praha6.cz) – většina vedoucích má v aplikaci přístup v režimu pouze pro čtení. Pokud se po přihlášení do aplikace nedostanete, obraťte se na administrátora aplikace, případně na Personální oddělení (kontakty níže). Pokud potřebujete více informací, můžete si zobrazit tento ${labels.noun} v aplikaci.`
+  const loginNote = `Pokud budete potřebovat více informací, můžete se přihlásit do aplikace svým firemním Google účtem (@praha6.cz).`
 
   const html = `
   <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -8540,13 +8647,13 @@ function renderHrContactCardsHtml(primary: string): string {
               (contact, index) => `
             <td width="${cardWidth}" valign="top" style="${index === 0 ? "" : "padding-left:6px;"}${index === HR_CONTACTS.length - 1 ? "" : "padding-right:6px;"}">
               <div style="background-color:#ffffff;border:1px solid #d9ece7;border-radius:8px;padding:10px 12px;font-size:12px;color:#374151;line-height:1.5;">
-                <div style="font-weight:700;color:#082B2A;">${escapeHtml(contact.name)}</div>
+                <div style="font-weight:700;color:#082B2A;">${escapeHtmlNoBreak(contact.name)}</div>
                 <div>${escapeHtml(contact.role)}</div>
                 <div style="color:#6b7280;">${escapeHtml(contact.org)}</div>
                 <div style="margin-top:4px;">
                   <a href="mailto:${escapeHtml(contact.email)}" style="color:${primary};">${escapeHtml(contact.email)}</a>
                 </div>
-                <div>T: ${escapeHtml(contact.phone)}</div>
+                <div>T:&nbsp;${escapeHtmlNoBreak(contact.phone)}</div>
               </div>
             </td>
             `
@@ -8576,12 +8683,11 @@ function renderHrContactsText(): string[] {
   ]
 }
 
-export async function sendEmploymentDocumentLinkEmail(
+function buildEmploymentDocumentLinkEmail(
   args: EmploymentDocumentEmailInfo & {
-    to: string
     documents: Array<{ label: string; url: string; type?: string }>
   }
-): Promise<{ subject: string; html: string }> {
+): { subject: string; html: string; text: string } {
   const primary = "#00847C"
   const bgLight = "#E5F5F2"
   const subject = args.employeeName
@@ -8755,20 +8861,38 @@ export async function sendEmploymentDocumentLinkEmail(
     .filter(Boolean)
     .join("\n")
 
+  return { subject, html, text }
+}
+
+export function previewEmploymentDocumentLinkEmail(
+  args: EmploymentDocumentEmailInfo & {
+    documents: Array<{ label: string; url: string; type?: string }>
+  }
+): { subject: string; html: string } {
+  const { subject, html } = buildEmploymentDocumentLinkEmail(args)
+  return { subject, html }
+}
+
+export async function sendEmploymentDocumentLinkEmail(
+  args: EmploymentDocumentEmailInfo & {
+    to: string
+    documents: Array<{ label: string; url: string; type?: string }>
+  }
+): Promise<{ subject: string; html: string }> {
+  const { subject, html, text } = buildEmploymentDocumentLinkEmail(args)
+
   await sendMail({ to: [args.to], subject, html, text })
 
   return { subject, html }
 }
 
-export async function sendMedicalExamRequestEmail(
+function buildMedicalExamRequestEmail(
   args: EmploymentDocumentEmailInfo & {
-    to: string
     variant: MedicalExamRequestVariant
     appointmentAt?: string | null
     selfArranged?: boolean
-    attachment: { filename: string; content: Buffer }
   }
-): Promise<{ subject: string; html: string }> {
+): { subject: string; html: string; text: string } {
   const primary = "#00847C"
   const bgLight = "#E5F5F2"
   const subject = args.employeeName
@@ -8869,6 +8993,31 @@ export async function sendMedicalExamRequestEmail(
     .filter(Boolean)
     .join("\n")
 
+  return { subject, html, text }
+}
+
+export function previewMedicalExamRequestEmail(
+  args: EmploymentDocumentEmailInfo & {
+    variant: MedicalExamRequestVariant
+    appointmentAt?: string | null
+    selfArranged?: boolean
+  }
+): { subject: string; html: string } {
+  const { subject, html } = buildMedicalExamRequestEmail(args)
+  return { subject, html }
+}
+
+export async function sendMedicalExamRequestEmail(
+  args: EmploymentDocumentEmailInfo & {
+    to: string
+    variant: MedicalExamRequestVariant
+    appointmentAt?: string | null
+    selfArranged?: boolean
+    attachment: { filename: string; content: Buffer }
+  }
+): Promise<{ subject: string; html: string }> {
+  const { subject, html, text } = buildMedicalExamRequestEmail(args)
+
   await sendMail({
     to: [args.to],
     subject,
@@ -8881,6 +9030,298 @@ export async function sendMedicalExamRequestEmail(
         contentType: "application/pdf",
       },
     ],
+  })
+
+  return { subject, html }
+}
+
+function renderWorkScheduleTableHtml(
+  table: WorkScheduleTable,
+  bgLight: string
+): string {
+  return `
+  <p style="margin:14px 0 6px 0;font-size:13px;font-weight:bold;color:#082B2A;">
+    ${escapeHtml(table.title)}
+  </p>
+  <table border="0" cellpadding="0" cellspacing="0" width="100%"
+    style="margin:0 0 4px 0;border:1px solid #d9ece7;border-radius:8px;overflow:hidden;border-collapse:separate;">
+    <tr bgcolor="${bgLight}" style="background-color:${bgLight};">
+      ${table.columns
+        .map(
+          (col) =>
+            `<td bgcolor="${bgLight}" style="background-color:${bgLight};padding:8px 12px;font-size:11px;font-weight:700;color:#082B2A;text-transform:uppercase;letter-spacing:.5px;">${escapeHtml(col)}</td>`
+        )
+        .join("")}
+    </tr>
+    ${table.rows
+      .map((row, index) => {
+        const bg = index % 2 === 0 ? "#ffffff" : bgLight
+        return `
+    <tr bgcolor="${bg}" style="background-color:${bg};">
+      <td bgcolor="${bg}" style="background-color:${bg};padding:8px 12px;font-size:12px;font-weight:600;color:#082B2A;">${escapeHtml(row.day)}</td>
+      ${row.cells
+        .map(
+          (cell) =>
+            `<td bgcolor="${bg}" style="background-color:${bg};padding:8px 12px;font-size:12px;color:#374151;">${escapeHtml(cell)}</td>`
+        )
+        .join("")}
+    </tr>
+    `
+      })
+      .join("")}
+  </table>
+  `
+}
+
+function renderOnboardingInfoFactsTableHtml(mealVoucherAmount: number): string {
+  const rows: Array<{ label: string; value: string }> = [
+    {
+      label: "E-stravenky",
+      value: `Poskytovány v hodnotě ${String(mealVoucherAmount)} Kč/den (hrazeno zaměstnavatelem).`,
+    },
+    {
+      label: "Výplatní páska a výplata mzdy",
+      value: ONBOARDING_INFO_PAY_TEXT,
+    },
+  ]
+
+  return `
+  <table border="0" cellpadding="0" cellspacing="0" width="100%"
+    style="margin:14px 0 0 0;border:1px solid #d9ece7;border-radius:8px;overflow:hidden;border-collapse:separate;">
+    ${rows
+      .map((row, index) => {
+        const bg = index % 2 === 0 ? "#E5F5F2" : "#CDEEE3"
+        return `
+    <tr bgcolor="${bg}" style="background-color:${bg};">
+      <td bgcolor="${bg}" style="background-color:${bg};padding:8px 10px;font-size:11px;font-weight:700;color:#082B2A;text-transform:uppercase;letter-spacing:.5px;width:140px;">${escapeHtml(row.label)}</td>
+      <td bgcolor="${bg}" style="background-color:${bg};padding:8px 16px;font-size:13px;line-height:1.5;color:#374151;">${escapeHtml(row.value)}</td>
+    </tr>
+    `
+      })
+      .join("")}
+  </table>
+  `
+}
+
+type OnboardingInfoWorkingHoursArgs = {
+  includeWorkingHoursInfo: boolean
+  mealVoucherAmount: number
+}
+
+function renderWorkingHoursInfoHtml(
+  args: OnboardingInfoWorkingHoursArgs
+): string {
+  if (!args.includeWorkingHoursInfo) return ""
+
+  return `
+  <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin:18px 0 0 0;">
+    <tr>
+      <td style="background-color:#ffffff;border:1px solid #d9ece7;border-radius:12px;padding:18px 20px;font-family:${EMAIL_FONT_FAMILY};">
+        <p style="margin:0 0 10px 0;font-size:14px;font-weight:bold;color:#082B2A;">
+          Co by Vás ještě mohlo zajímat?
+        </p>
+        <p style="margin:0 0 10px 0;font-size:13px;line-height:1.6;color:#374151;">
+          Rádi bychom Vás informovali o stanovené pružné pracovní době na Úřadu městské části Praha 6, kde vyrovnávacím obdobím je kalendářní měsíc.
+        </p>
+        <p style="margin:0 0 10px 0;font-size:13px;line-height:1.6;color:#374151;">
+          ${escapeHtml(ONBOARDING_INFO_WORK_SCHEDULE_NOTE)}
+        </p>
+        ${ONBOARDING_INFO_WORK_SCHEDULE_TABLES.map((table) =>
+          renderWorkScheduleTableHtml(table, "#E5F5F2")
+        ).join("")}
+        <p style="margin:12px 0 0 0;font-size:13px;line-height:1.6;color:#374151;">${escapeHtml(ONBOARDING_INFO_BREAKS_TEXT)}</p>
+        ${renderOnboardingInfoFactsTableHtml(args.mealVoucherAmount)}
+      </td>
+    </tr>
+  </table>
+  `
+}
+
+function buildOnboardingInfoEmail(
+  args: EmploymentDocumentEmailInfo & {
+    meetingAt?: string | null
+    items: string[]
+    note?: string | null
+  } & OnboardingInfoWorkingHoursArgs
+): { subject: string; html: string; text: string } {
+  const primary = "#00847C"
+  const bgLight = "#E5F5F2"
+  const subject = args.employeeName
+    ? `Nástupní informace – ${args.employeeName}`
+    : `Nástupní informace`
+
+  const seznamenForm = genderedPastVerb(
+    args.employeeName,
+    "byl seznámen",
+    "byla seznámena"
+  )
+  const obdrzelForm = genderedPastVerb(args.employeeName, "obdržel", "obdržela")
+
+  const meetingDate = args.meetingAt ? new Date(args.meetingAt) : null
+  const meetingRows = [
+    meetingDate
+      ? {
+          label: "Datum a čas",
+          value: `${format(meetingDate, "d. M. yyyy", { locale: cs }).replace(/ /g, " ")} v ${format(meetingDate, "HH:mm", { locale: cs })} hod.`,
+        }
+      : null,
+    { label: "Místo", value: ONBOARDING_INFO_MEETING_PLACE },
+    { label: "Adresa", value: ONBOARDING_INFO_MEETING_ADDRESS },
+  ].filter((row): row is { label: string; value: string } => row !== null)
+
+  const html = `
+  <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+  <html xmlns="http://www.w3.org/1999/xhtml" lang="cs">
+    <head>
+      <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+      <meta name="color-scheme" content="light" />
+      <meta name="supported-color-schemes" content="light" />
+      <title>${escapeHtml(subject)}</title>
+      <style type="text/css">
+        body { margin: 0; padding: 0; }
+        table { border-collapse: collapse; }
+        ${EMAIL_GLOBAL_FONT_STYLE}
+      </style>
+    </head>
+
+    <body style="margin:0;padding:0;background-color:${bgLight};font-family:${EMAIL_FONT_FAMILY};">
+      <table border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="${bgLight}">
+        <tr>
+          <td align="center" style="padding:30px 10px;">
+            <table border="0" cellpadding="0" cellspacing="0" width="600"
+              bgcolor="#ffffff" style="max-width:600px;background-color:#ffffff;border:1px solid #d9ece7;border-radius:12px;overflow:hidden;">
+              <tr bgcolor="${primary}">
+                <td bgcolor="${primary}" style="padding:25px 30px;background-color:${primary};border-radius:12px 12px 0 0;">
+                  <div style="color:#ffffff;font-size:12px;text-transform:uppercase;letter-spacing:2px;margin-bottom:10px;opacity:.9;">
+                    Nástup&nbsp;·&nbsp;Nástupní informace
+                  </div>
+                  <div style="color:#ffffff;font-size:20px;font-weight:bold;line-height:1.3;">
+                    Nástupní informace${args.employeeName ? ` – ${escapeHtml(args.employeeName)}` : ""}
+                  </div>
+                </td>
+              </tr>
+
+              <tr>
+                <td bgcolor="#ffffff" style="padding:26px 30px;background-color:#ffffff;font-family:${EMAIL_FONT_FAMILY};">
+                  <p style="margin:0 0 16px 0;font-size:14px;color:#082B2A;">
+                    Dobrý den,
+                  </p>
+
+                  <p style="margin:0 0 18px 0;font-size:14px;color:#374151;line-height:1.6;">
+                    níže Vám ještě posíláme praktické informace k Vašemu nástupu na Úřad městské části Praha 6.
+                  </p>
+
+                  ${renderEmploymentDocumentInfoTable({
+                    bgLight,
+                    employeeName: args.employeeName,
+                    employeePersonalNumber: args.employeePersonalNumber,
+                    employeePosition: args.employeePosition,
+                    employeeDepartment: args.employeeDepartment,
+                    employeeUnitName: args.employeeUnitName,
+                  })}
+
+                  <p style="margin:0 0 14px 0;font-size:13px;line-height:1.6;color:#374151;">
+                    V rámci nástupu jste již ${seznamenForm} o právech a povinnostech, které vyplývají z pracovní smlouvy/jmenování. Také jste ${obdrzelForm} informace o pracovních podmínkách a odměňování. Pracovní vztah se řídí zejména zákonem č. 312/2002 Sb., o úřednících územních samosprávných celků a o změně některých zákonů, ve znění pozdějších předpisů (dále jen „zákon o úřednících“), zákonem č. 262/2006 Sb., zákoník práce, ve znění pozdějších předpisů (dále jen „zákoník práce“) a dalšími právními předpisy.
+                  </p>
+
+                  ${renderInfoBubbleHtml({
+                    bgLight: "#ffffff",
+                    rowBgLight: "#E5F5F2",
+                    title: "Kdy se potkáme?",
+                    introHtml: `<p style="margin:0 0 10px 0;font-size:13px;line-height:1.6;color:#374151;">Prosíme Vás, dostavte se k podpisu pracovní smlouvy viz. informace v tabulce:</p>`,
+                    rows: meetingRows,
+                    rowLabelWidth: 90,
+                  })}
+
+                  ${
+                    args.items.length > 0
+                      ? renderOnboardingInfoItemsBoxHtml(
+                          "S sebou přineste:",
+                          args.items,
+                          bgLight
+                        )
+                      : ""
+                  }
+
+                  ${
+                    args.note?.trim()
+                      ? `<p style="margin:0 0 16px 0;font-size:13px;line-height:1.6;color:#374151;">${escapeHtml(args.note.trim())}</p>`
+                      : ""
+                  }
+
+                  ${renderWorkingHoursInfoHtml({
+                    includeWorkingHoursInfo: args.includeWorkingHoursInfo,
+                    mealVoucherAmount: args.mealVoucherAmount,
+                  })}
+                </td>
+              </tr>
+
+              ${renderHrContactCardsHtml(primary)}
+            </table>
+          </td>
+        </tr>
+      </table>
+    </body>
+  </html>`
+
+  const text = [
+    "Dobrý den,",
+    "",
+    "níže Vám ještě posíláme praktické informace k Vašemu nástupu na Úřad městské části Praha 6.",
+    "",
+    `Zaměstnanec: ${args.employeeName}`,
+    args.employeePersonalNumber
+      ? `Osobní číslo: ${args.employeePersonalNumber}`
+      : "",
+    `Pozice: ${args.employeePosition || "—"}`,
+    `Odbor: ${args.employeeDepartment || "—"}`,
+    `Oddělení: ${args.employeeUnitName || "—"}`,
+    "",
+    `V rámci nástupu jste již ${seznamenForm} o právech a povinnostech, které vyplývají z pracovní smlouvy/jmenování. Také jste ${obdrzelForm} informace o pracovních podmínkách a odměňování. Pracovní vztah se řídí zejména zákonem č. 312/2002 Sb., o úřednících územních samosprávných celků a o změně některých zákonů, ve znění pozdějších předpisů (dále jen „zákon o úřednících“), zákonem č. 262/2006 Sb., zákoník práce, ve znění pozdějších předpisů (dále jen „zákoník práce“) a dalšími právními předpisy.`,
+    "",
+    "Kdy se potkáme?",
+    ...meetingRows.map((row) => `${row.label}: ${row.value}`),
+    "",
+    ...(args.items.length > 0
+      ? agendaItemsTextLines("S sebou přineste:", args.items)
+      : []),
+    args.note?.trim() ?? "",
+    "",
+    ...renderHrContactsText(),
+  ]
+    .filter(Boolean)
+    .join("\n")
+
+  return { subject, html, text }
+}
+
+export function previewOnboardingInfoEmail(
+  args: EmploymentDocumentEmailInfo & {
+    meetingAt?: string | null
+    items: string[]
+    note?: string | null
+  } & OnboardingInfoWorkingHoursArgs
+): { subject: string; html: string } {
+  const { subject, html } = buildOnboardingInfoEmail(args)
+  return { subject, html }
+}
+
+export async function sendOnboardingInfoEmail(
+  args: EmploymentDocumentEmailInfo & {
+    to: string
+    meetingAt?: string | null
+    items: string[]
+    note?: string | null
+  } & OnboardingInfoWorkingHoursArgs
+): Promise<{ subject: string; html: string }> {
+  const { subject, html, text } = buildOnboardingInfoEmail(args)
+
+  await sendMail({
+    to: [args.to],
+    subject,
+    html,
+    text,
   })
 
   return { subject, html }
@@ -9160,6 +9601,7 @@ export async function sendEmploymentDocumentNotSentHrReminderEmail(
     documents: Array<{ label: string }>
     plannedStart: Date
     medicalExamNotSent?: boolean
+    onboardingInfoNotSent?: boolean
     onboardingLink?: string | null
   }
 ): Promise<void> {
@@ -9176,6 +9618,7 @@ export async function sendEmploymentDocumentNotSentHrReminderEmail(
     missingParts.push("odkazy k vyplnění nástupních dokumentů")
   if (args.medicalExamNotSent)
     missingParts.push("žádost o pracovnělékařskou prohlídku")
+  if (args.onboardingInfoNotSent) missingParts.push("nástupní informace")
 
   const missingLabel = missingParts.join(" a ") || "nástupní dokumenty"
 
@@ -9283,6 +9726,21 @@ export async function sendEmploymentDocumentNotSentHrReminderEmail(
                   }
 
                   ${
+                    args.onboardingInfoNotSent
+                      ? `
+                  <table border="0" cellpadding="0" cellspacing="0" width="100%"
+                    style="border:1px solid #d9ece7;border-radius:8px;overflow:hidden;border-collapse:separate;margin-bottom:16px;">
+                    <tr bgcolor="${bgLight}" style="background-color:${bgLight};">
+                      <td style="padding:10px 16px;font-size:14px;color:#082B2A;font-weight:700;">
+                        Nástupní informace
+                      </td>
+                    </tr>
+                  </table>
+                  `
+                      : ""
+                  }
+
+                  ${
                     args.onboardingLink?.trim()
                       ? `
                     <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;border-collapse:collapse;">
@@ -9334,6 +9792,7 @@ export async function sendEmploymentDocumentNotSentHrReminderEmail(
     ...(args.medicalExamNotSent
       ? ["Žádost o pracovnělékařskou prohlídku"]
       : []),
+    ...(args.onboardingInfoNotSent ? ["Nástupní informace"] : []),
     "",
     args.onboardingLink?.trim() ? `Odkaz: ${args.onboardingLink.trim()}` : "",
     "",
@@ -10143,7 +10602,7 @@ export async function sendOnboardingStartNotConfirmedHrReminderEmail(args: {
     headerLabel: "Nástup · Upozornění pro HR",
     title:
       args.records.length === 1
-        ? "Potvrzení nástupu – nastoupil(a) skutečně?"
+        ? "Potvrzení nástupu – nastoupil zaměstnanec skutečně?"
         : `Potvrzení nástupu – zkontrolujte ${args.records.length} záznamů`,
     intro:
       "u níže uvedených plánovaných nástupů ještě nikdo v aplikaci nepotvrdil, jestli zaměstnanec skutečně nastoupil. Prosíme o kontrolu a potvrzení skutečného nástupu (nebo označení, že nenastoupil) u detailu každého záznamu.",
@@ -10320,7 +10779,7 @@ function medicalExamInstructionSections(
         ? `Termín: ${appointmentDate.toLocaleDateString("cs-CZ")} v ${appointmentDate.toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" })} hodin.`
         : selfArranged
           ? "Termín si prosím domluvte sám/sama přímo s ÚLZ."
-          : "Termín Vám bude sdělen Personálním oddělením."
+          : "Termín: ………… v ……… hodin."
 
     return [
       {

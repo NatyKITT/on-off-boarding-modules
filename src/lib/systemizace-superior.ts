@@ -34,6 +34,92 @@ async function findEosEmployeeForPosition(
   )
 }
 
+// Sdílené jádro pro dohledání vedoucího odboru pro konkrétní pozici v
+// systemizaci - používá se jak při hledání podle čísla pozice, tak podle
+// osobního čísla, aby obě cesty měly stejnou (opravenou) logiku.
+async function resolveSupervisorForTarget(
+  target: Position,
+  positions: Position[],
+  label: string
+) {
+  const personalNumber = target.personPersonalNumber?.trim()
+
+  if (personalNumber) {
+    const superior = await getSuperiorByPersonalNumber(personalNumber)
+
+    if (superior) {
+      // EOS vrací vždy jen bezprostředního nadřízeného - u zaměstnanců
+      // pod nějakým oddělením uvnitř odboru (např. "Oddělení spisové
+      // služby" v "Kanceláři tajemníka") je to vedoucí oddělení, ne
+      // vedoucí celého odboru. Ověříme podle systemizace, jestli EOS
+      // vrátil opravdu vedoucího odboru - pokud ne, použije se
+      // spolehlivé dohledání přes systemizaci níže.
+      const superiorPersonalNumber = superior.personalNumber?.trim()
+      const superiorIsDepartmentHead = Boolean(
+        superiorPersonalNumber &&
+          positions.some(
+            (p) =>
+              p.lead === "1" &&
+              p.unit_name === DEPARTMENT_HEAD_UNIT_NAME &&
+              p.personPersonalNumber?.trim() === superiorPersonalNumber
+          )
+      )
+
+      if (superiorIsDepartmentHead) {
+        const snapshot = snapshotFromSuperior(superior, "EOS")
+
+        return {
+          snapshot,
+          fields: toSupervisorFields(snapshot, false),
+        }
+      }
+
+      console.warn(
+        `EOS vrátil pro ${label} nadřízeného ${superior.fullName}, který není vedoucí odboru, zkouší se systemizace`
+      )
+    } else {
+      console.warn(
+        `EOS nevrátil nadřízeného pro ${label}, zkouší se systemizace`
+      )
+    }
+  } else {
+    console.warn(
+      `${label} nemá v systemizaci přiřazené osobní číslo, zkouší se systemizace`
+    )
+  }
+
+  const departmentHeadPosition = positions.find(
+    (p) =>
+      p.lead === "1" &&
+      p.dept_name === target.dept_name &&
+      p.unit_name === DEPARTMENT_HEAD_UNIT_NAME &&
+      p.num !== target.num
+  )
+
+  if (!departmentHeadPosition) {
+    console.warn(
+      `Pro ${label} se nepodařilo dohledat vedoucího ani přes EOS, ani přes systemizaci`
+    )
+    return null
+  }
+
+  const employee = await findEosEmployeeForPosition(departmentHeadPosition)
+
+  if (!employee) {
+    console.warn(
+      `Vedoucí odboru na pozici ${departmentHeadPosition.num} (${departmentHeadPosition.name}) nemá v EOS obsazenou osobu`
+    )
+    return null
+  }
+
+  const snapshot = snapshotFromEmployee(employee, "EOS")
+
+  return {
+    snapshot,
+    fields: toSupervisorFields(snapshot, false),
+  }
+}
+
 export async function resolveSupervisorFromPositionNum(positionNum: string) {
   try {
     const normalizedPositionNum = positionNum.trim()
@@ -51,62 +137,50 @@ export async function resolveSupervisorFromPositionNum(positionNum: string) {
       return null
     }
 
-    const personalNumber = target.personPersonalNumber?.trim()
-
-    if (personalNumber) {
-      const superior = await getSuperiorByPersonalNumber(personalNumber)
-
-      if (superior) {
-        const snapshot = snapshotFromSuperior(superior, "EOS")
-
-        return {
-          snapshot,
-          fields: toSupervisorFields(snapshot, false),
-        }
-      }
-
-      console.warn(
-        `EOS nevrátil nadřízeného pro pozici ${normalizedPositionNum}, zkouší se systemizace`
-      )
-    } else {
-      console.warn(
-        `Pozice ${normalizedPositionNum} nemá v systemizaci přiřazené osobní číslo, zkouší se systemizace`
-      )
-    }
-
-    const departmentHeadPosition = positions.find(
-      (p) =>
-        p.lead === "1" &&
-        p.dept_name === target.dept_name &&
-        p.unit_name === DEPARTMENT_HEAD_UNIT_NAME &&
-        p.num !== target.num
+    return await resolveSupervisorForTarget(
+      target,
+      positions,
+      `pozici ${normalizedPositionNum}`
     )
-
-    if (!departmentHeadPosition) {
-      console.warn(
-        `Pro pozici ${normalizedPositionNum} se nepodařilo dohledat vedoucího ani přes EOS, ani přes systemizaci`
-      )
-      return null
-    }
-
-    const employee = await findEosEmployeeForPosition(departmentHeadPosition)
-
-    if (!employee) {
-      console.warn(
-        `Vedoucí odboru na pozici ${departmentHeadPosition.num} (${departmentHeadPosition.name}) nemá v EOS obsazenou osobu`
-      )
-      return null
-    }
-
-    const snapshot = snapshotFromEmployee(employee, "EOS")
-
-    return {
-      snapshot,
-      fields: toSupervisorFields(snapshot, false),
-    }
   } catch (error) {
     console.error(
       `Chyba při dohledání vedoucího pro pozici ${positionNum}:`,
+      error
+    )
+    return null
+  }
+}
+
+// Stejné dohledání vedoucího odboru, ale podle osobního čísla zaměstnance
+// (ne čísla pozice) - používá se tam, kde se pozice v systemizaci nedohledává
+// přímo (např. zaměstnanecké změny).
+export async function resolveSupervisorByPersonalNumber(
+  personalNumber: string
+) {
+  try {
+    const normalized = personalNumber.trim()
+    if (!normalized) {
+      return null
+    }
+
+    const positions = await getPositions()
+    const target = positions.find(
+      (p) => p.personPersonalNumber?.trim() === normalized
+    )
+
+    if (!target) {
+      console.warn(`Osobní číslo ${normalized} nebylo nalezeno v systemizaci`)
+      return null
+    }
+
+    return await resolveSupervisorForTarget(
+      target,
+      positions,
+      `osobní číslo ${normalized}`
+    )
+  } catch (error) {
+    console.error(
+      `Chyba při dohledání vedoucího pro osobní číslo ${personalNumber}:`,
       error
     )
     return null

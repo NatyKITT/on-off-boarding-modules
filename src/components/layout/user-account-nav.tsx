@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
+import { useNavigationGuardContext } from "@/contexts/navigation-guard-context"
 import type { Role } from "@prisma/client"
 import {
   ArrowLeftRight,
@@ -83,6 +85,33 @@ function RoleBadge({ role }: { role?: Role | null }) {
   )
 }
 
+function useGuardedMenuNavigate() {
+  const router = useRouter()
+  const pathname = usePathname()
+  const navigationGuard = useNavigationGuardContext()
+
+  return (event: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (
+      href === pathname ||
+      event.defaultPrevented ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0
+    )
+      return
+
+    event.preventDefault()
+    const action = () => router.push(href)
+    if (navigationGuard) {
+      navigationGuard.guardedNavigate(action)
+    } else {
+      action()
+    }
+  }
+}
+
 function DesktopMenuLink({
   href,
   label,
@@ -92,9 +121,15 @@ function DesktopMenuLink({
   label: string
   icon: ReactNode
 }) {
+  const guardedNavigate = useGuardedMenuNavigate()
+
   return (
     <DropdownMenuItem asChild>
-      <Link href={href} className="flex items-center gap-2.5">
+      <Link
+        href={href}
+        onClick={(e) => guardedNavigate(e, href)}
+        className="flex items-center gap-2.5"
+      >
         {icon}
         <span>{label}</span>
       </Link>
@@ -113,11 +148,16 @@ function MobileMenuLink({
   icon: ReactNode
   onClick: () => void
 }) {
+  const guardedNavigate = useGuardedMenuNavigate()
+
   return (
     <li>
       <Link
         href={href}
-        onClick={onClick}
+        onClick={(e) => {
+          onClick()
+          guardedNavigate(e, href)
+        }}
         className="flex w-full items-center gap-4 rounded-lg px-3 py-2.5 text-foreground hover:bg-muted"
       >
         <span className="flex size-5 shrink-0 items-center justify-center">

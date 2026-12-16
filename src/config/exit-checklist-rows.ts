@@ -55,6 +55,12 @@ export const EXIT_CHECKLIST_ROWS: ExitChecklistRowDefinition[] = [
     obligation: "závazky ve vztahu k centrální spisovně",
   },
   {
+    key: "espisRokos",
+    organization:
+      "Vedoucí oddělení spisové služby\nKancelář tajemníka\nBc. Martin Rokos\nč. dv. 119",
+    obligation: "e-spis – kontrola předání dokumentů (viz C. Předávaná agenda)",
+  },
+  {
     key: "classifiedDocs",
     organization:
       "Vedoucí oddělení krizového řízení a bezpečnosti\nKancelář tajemníka\nMgr. Petr Duben\nč. dv. 617A",

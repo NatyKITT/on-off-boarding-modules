@@ -100,19 +100,19 @@ Roli přiděluje **administrátor** v sekci _Administrace_
 „Č“ = čtení/prohlížení, „Č + Z“ = čtení i zápis (vytváření, úpravy,
 odesílání e-mailů), „–“ = žádný přístup.
 
-| Modul                                                              | ADMIN | HR    | IT    | READONLY | USER    |
-| ------------------------------------------------------------------ | ----- | ----- | ----- | -------- | ------- |
-| Přehled (kalendář)                                                 | Č + Z | Č + Z | Č + Z | Č        | –       |
-| Nástupy / Odchody                                                  | Č + Z | Č + Z | Č + Z | Č        | –       |
-| Zaměstnanecké změny                                                | Č + Z | Č + Z | Č + Z | Č        | –       |
-| Interní dokumenty – prohlížení a odeslání PDF                      | Č + Z | Č + Z | Č + Z | –        | –       |
-| Interní dokumenty – přiřazení, zámek, znovu-vygenerování           | Č + Z | Č + Z | –     | –        | –       |
-| Výstupní list (interní správa a podpis)                            | Č + Z | Č + Z | Č + Z | Podpis¹  | Podpis¹ |
-| Měsíční e-mailové reporty (Nástupy/Odchody/Změny)                  | Č + Z | Č + Z | Č + Z | Č        | –       |
-| Statistiky – prohlížení, export a odeslání PDF                     | Č + Z | Č + Z | Č + Z | Č + Z    | –       |
-| Statistiky – uložení/smazání vlastního pohledu                     | Č + Z | Č + Z | Č + Z | –        | –       |
-| Administrace (uživatelé a role)                                    | Č + Z | –     | –     | –        | –       |
-| Nastavení                                                          | Č + Z | –     | –     | –        | –       |
+| Modul                                                    | ADMIN | HR    | IT    | READONLY | USER    |
+| -------------------------------------------------------- | ----- | ----- | ----- | -------- | ------- |
+| Přehled (kalendář)                                       | Č + Z | Č + Z | Č + Z | Č        | –       |
+| Nástupy / Odchody                                        | Č + Z | Č + Z | Č + Z | Č        | –       |
+| Zaměstnanecké změny                                      | Č + Z | Č + Z | Č + Z | Č        | –       |
+| Interní dokumenty – prohlížení a odeslání PDF            | Č + Z | Č + Z | Č + Z | –        | –       |
+| Interní dokumenty – přiřazení, zámek, znovu-vygenerování | Č + Z | Č + Z | –     | –        | –       |
+| Výstupní list (interní správa a podpis)                  | Č + Z | Č + Z | Č + Z | Podpis¹  | Podpis¹ |
+| Měsíční e-mailové reporty (Nástupy/Odchody/Změny)        | Č + Z | Č + Z | Č + Z | Č        | –       |
+| Statistiky – prohlížení, export a odeslání PDF           | Č + Z | Č + Z | Č + Z | Č + Z    | –       |
+| Statistiky – uložení/smazání vlastního pohledu           | Č + Z | Č + Z | Č + Z | –        | –       |
+| Administrace (uživatelé a role)                          | Č + Z | –     | –     | –        | –       |
+| Nastavení                                                | Č + Z | –     | –     | –        | –       |
 
 ¹ Zaměstnanec/nadřízený bez role v aplikaci má k exit checklistu
 přístup pouze přes veřejný odkaz zaslaný e-mailem, ne přes vnitřní
@@ -164,6 +164,26 @@ veřejnému výstupnímu listu – ten se vždy řídí jen příslušností k
 seznamu osob k podpisu daného odchodu (kapitola 5.3), ne rolí v
 appce.
 
+### API tokeny a veřejné API
+
+V Administraci (jen ADMIN) může administrátor vygenerovat **API
+token** pro libovolného uživatele appky s rolí READONLY a vyšší –
+token se zobrazí v čistém textu jen jednou, ihned po vytvoření (appka
+si dál pamatuje jen jeho otisk a první znaky pro identifikaci v
+přehledu). Token lze kdykoli tlačítkem **„Zrušit"** zneplatnit;
+přehled u každého tokenu ukazuje popisek, uživatele, kdy byl vytvořen
+a kdy byl naposledy použit.
+
+Token slouží k přístupu do nového **verzovaného veřejného API
+(`/api/1.0/...`)**, určeného pro čtení dat o nástupech, odchodech a
+zaměstnaneckých změnách z externích systémů (ne pro běžné přihlášení
+do appky) – posílá se v hlavičce `Authorization: Bearer <token>` nebo
+`x-api-key`. Token funguje, jen dokud má jeho uživatel roli READONLY
+nebo vyšší a token není zrušený – zrušení tokenu nebo odebrání role
+přístup okamžitě ukončí. API nabízí u každé kategorie (nástupy,
+odchody, změny) seznam se stránkováním a filtry (datum, stav) i detail
+jednoho záznamu; dokumentace rozhraní je na `/api/1.0/doc`.
+
 ## 4. Přehled adres (URL)
 
 ### Přihlášení
@@ -175,20 +195,20 @@ appce.
 
 ### Hlavní agenda
 
-| Adresa                                    | Popis                                                                                     | Přístup                 |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------- |
-| `/prehled`                                | Kalendářní přehled nástupů a odchodů, výchozí stránka po přihlášení                       | ADMIN, HR, IT, READONLY |
-| `/nastupy`                                | Seznam nástupů (plánované i skutečné)                                                     | ADMIN, HR, IT, READONLY |
-| `/nastupy/[id]`                           | Detail konkrétního nástupu                                                                | ADMIN, HR, IT, READONLY |
-| `/nastupy/[id]/editovat`                  | Úprava nástupu                                                                            | ADMIN, HR, IT           |
-| `/odchody`                                | Seznam odchodů (plánované i skutečné)                                                     | ADMIN, HR, IT, READONLY |
-| `/odchody/[id]`                           | Detail konkrétního odchodu, včetně exit checklistu                                        | ADMIN, HR, IT, READONLY |
-| `/odchody/[id]/editovat`                  | Úprava odchodu                                                                            | ADMIN, HR, IT           |
-| `/odchody/[id]/vystupni-list`             | Výstupní list k odchodu                                                                   | ADMIN, HR, IT, READONLY |
-| `/zmeny`                                  | Seznam zaměstnaneckých změn                                                               | ADMIN, HR, IT, READONLY |
-| `/zmeny/[id]`                             | Detail konkrétní změny                                                                    | ADMIN, HR, IT, READONLY |
-| `/zmeny/[id]/editovat`                    | Úprava změny                                                                              | ADMIN, HR, IT           |
-| `/dokumenty/internal/[id]`                | Interní správa dokumentu (generování, zámek, odeslání)                                    | ADMIN, HR, IT¹          |
+| Adresa                        | Popis                                                               | Přístup                 |
+| ----------------------------- | ------------------------------------------------------------------- | ----------------------- |
+| `/prehled`                    | Kalendářní přehled nástupů a odchodů, výchozí stránka po přihlášení | ADMIN, HR, IT, READONLY |
+| `/nastupy`                    | Seznam nástupů (plánované i skutečné)                               | ADMIN, HR, IT, READONLY |
+| `/nastupy/[id]`               | Detail konkrétního nástupu                                          | ADMIN, HR, IT, READONLY |
+| `/nastupy/[id]/editovat`      | Úprava nástupu                                                      | ADMIN, HR, IT           |
+| `/odchody`                    | Seznam odchodů (plánované i skutečné)                               | ADMIN, HR, IT, READONLY |
+| `/odchody/[id]`               | Detail konkrétního odchodu, včetně exit checklistu                  | ADMIN, HR, IT, READONLY |
+| `/odchody/[id]/editovat`      | Úprava odchodu                                                      | ADMIN, HR, IT           |
+| `/odchody/[id]/vystupni-list` | Výstupní list k odchodu                                             | ADMIN, HR, IT, READONLY |
+| `/zmeny`                      | Seznam zaměstnaneckých změn                                         | ADMIN, HR, IT, READONLY |
+| `/zmeny/[id]`                 | Detail konkrétní změny                                              | ADMIN, HR, IT, READONLY |
+| `/zmeny/[id]/editovat`        | Úprava změny                                                        | ADMIN, HR, IT           |
+| `/dokumenty/internal/[id]`    | Interní správa dokumentu (generování, zámek, odeslání)              | ADMIN, HR, IT¹          |
 
 ¹ IT vidí a odešle hotové PDF, ale tlačítka pro přiřazení, zámek a
 znovu-vygenerování jsou pro roli IT skrytá/needitovatelná.
@@ -207,10 +227,10 @@ společně s Dokumenty:
 
 ### Veřejné odkazy (bez přihlášení do vnitřní aplikace)
 
-| Adresa                               | Popis                                                                                 | Přístup         |
-| ------------------------------------ | ------------------------------------------------------------------------------------- | --------------- |
-| `/dokumenty/[hash]`                  | Vyplnění osobních dokumentů zaměstnancem                                              | Odkaz z e-mailu |
-| `/odchody-public/[token]`            | Vyplnění a podpis exit checklistu                                                     | Odkaz z e-mailu |
+| Adresa                    | Popis                                    | Přístup         |
+| ------------------------- | ---------------------------------------- | --------------- |
+| `/dokumenty/[hash]`       | Vyplnění osobních dokumentů zaměstnancem | Odkaz z e-mailu |
+| `/odchody-public/[token]` | Vyplnění a podpis exit checklistu        | Odkaz z e-mailu |
 
 Adresy ve tvaru `[id]`, `[hash]` a `[token]` jsou vždy vázané na
 konkrétní záznam – nejde o pevné, zapamatovatelné odkazy, ale o adresy
@@ -262,11 +282,17 @@ Z detailu nástupu se dále řídí:
   tří dokumentů zobrazuje všechna pole formuláře včetně nevyplněných
   nepovinných (s hodnotou „Nevyplněno"), aby bylo na první pohled
   jasné, co ještě chybí, a jeho rozložení sekcí odpovídá 1:1 kartám na
-  obrazovce. Dotazník pro mzdovou agendu má u titulu před/za jménem
-  a akademických hodností povinná pole s možností zaškrtnout „Nemám
-  titul před/za jménem" / „Nemám akademické hodnosti", pokud se
-  skutečně nevztahují; u rodného čísla obdobně zaškrtávátko „Jsem
-  cizinec, nemám přidělené české rodné číslo".
+  obrazovce. Oba dotazníky (osobní i pro mzdovou agendu) mají u titulu
+  před/za jménem a akademických hodností (resp. vědecké hodnosti
+  u osobního dotazníku) povinná pole s možností zaškrtnout „Nemám
+  titul před/za jménem" / „Nemám akademické hodnosti" (resp. „Nemám
+  vědeckou hodnost"), pokud se skutečně nevztahují; totéž u rodného
+  čísla – dotazník pro mzdovou agendu zaškrtávátkem „Jsem cizinec,
+  nemám přidělené české rodné číslo", osobní dotazník zaškrtávátkem
+  „Nemám přidělené české rodné číslo" (bez vazby na občanství). U obou
+  dotazníků je navíc povinné zvolit, jestli je doručovací adresa
+  shodná s adresou trvalého pobytu, nebo jiná – při volbě „jiná" se
+  doplní ulice, číslo popisné, obec/část obce a PSČ.
 
   Sloupec **„Nástupní dokumenty"** v přehledu Nástupů ukazuje u
   každého zaměstnance ikonku a název všech tří dokumentů najednou,
@@ -287,6 +313,14 @@ Z detailu nástupu se dále řídí:
   připraví e-mail k opětovnému odeslání. Odkaz po vypršení platnosti
   už nejde znovu otevřít – je vždy potřeba nový.
 
+  Tlačítko (koš) u jednotlivého dokumentu v okně „Dokumenty" ho vrátí
+  do stavu konceptu – smaže vyplněná data, ale **stejný odkaz zůstane
+  platný** (dostane navíc nové 14denní okno, stejné jako „Vygenerovat
+  nové odkazy"). Appka si zároveň zapamatuje, že dokument je od
+  resetu opět „nezaslaný" – pokud ho HR do 7 dnů znovu zaměstnanci
+  neodešle, upozorní ji na to stejná automatická připomínka jako
+  u dokumentu, který ještě nikdy odeslaný nebyl.
+
   Appka sama upozorní na tři situace: zaměstnance 3 dny před
   vypršením odkazu, Personální oddělení v den vypršení (pokud
   dokument pořád není vyplněný), a Personální oddělení 7 dní po
@@ -306,8 +340,8 @@ Z detailu nástupu se dále řídí:
   Pokud se osobní dotazník i dotazník pro mzdovou agendu vyplňují
   odděleně, appka při otevření druhého z nich nabídne převzetí
   společných údajů (jméno, rodné příjmení, rodinný stav, datum a místo
-  narození, rodné číslo, státní občanství, adresa trvalého pobytu) už
-  vyplněných v tom prvním – stačí potvrdit, údaje zůstávají
+  narození, rodné číslo, státní občanství, adresa trvalého pobytu i
+  doručovací adresa) už vyplněných v tom prvním – stačí potvrdit, údaje zůstávají
   editovatelné. Pokud si zaměstnanec při vyplňování zadá jiné jméno,
   příjmení, tituly nebo e-mail, než má uvedené v nástupu, upozorní se
   na to Personální oddělení v e-mailu o vyplnění i v historii
@@ -315,10 +349,10 @@ Z detailu nástupu se dále řídí:
 
 - **Žádost o pracovnělékařskou prohlídku** – appka pro vstupní
   lékařskou prohlídku nového zaměstnance umí vygenerovat žádost přesně
-  ve vzhledu skutečného formuláře úřadu (logo a hlavička Prahy 6),
-  kterou HR vytiskne, nechá podepsat a orazítkovat a naskenovanou
-  podepsanou verzi nahraje zpátky do appky. V okně Dokumenty, záložka
-  **„Lékařská prohlídka"**, HR postupně vyplní:
+  ve vzhledu skutečného formuláře úřadu (logo a hlavička Prahy 6)
+  a podepsat ji elektronicky přímo v appce, bez tisku, razítka
+  a skenování. V okně Dokumenty, záložka **„Lékařská prohlídka"**, HR
+  postupně vyplní:
   - **pracovní zařazení** – appka ho předvyplní podle pozice u
     nástupu, HR jen potvrdí nebo upraví,
   - **druh práce** (stručný popis pracovní činnosti) a **režim
@@ -343,10 +377,13 @@ Z detailu nástupu se dále řídí:
   má vždy přednost). Dokud dotazník vyplněný není, HR je může vyplnit
   ručně přímo tady – díky tomu lze žádost připravit a odeslat hned na
   začátku, společně s odkazy na nástupní dokumenty, ne až po vyplnění
-  dotazníku. Tlačítkem **„Vygenerovat žádost"** HR dostane PDF
-  k vytištění; po podpisu a orazítkování ho naskenuje a tlačítkem
-  **„Nahrát podepsanou žádost"** nahraje zpět – appka žádnou část
-  podpisu/razítka sama nedokresluje.
+  dotazníku. Tlačítkem **„Náhled žádosti"** si HR může PDF prohlédnout
+  ještě před podpisem. Tlačítko **elektronického podpisu** appka
+  zpřístupní, až jsou vyplněné všechny potřebné údaje (jinak napíše
+  konkrétně, co ještě chybí) – appka si uloží jen jméno podepisující
+  osoby a čas podpisu, žádný soubor se nikam nenahrává. Podpis lze
+  kdykoli zrušit tlačítkem **„Odstranit podpis"** a žádost podepsat
+  znovu.
 
   Odeslání zaměstnanci jde udělat na dvou místech, podle toho, co je
   zrovna hlavní cíl:
@@ -361,8 +398,8 @@ Z detailu nástupu se dále řídí:
     které už zaměstnanec vyplnil, se znovuodeslání odkazu nenabízí –
     nemělo by smysl).
 
-  Obě možnosti vyžadují vyplněné povinné údaje a nahranou podepsanou
-  žádost. Jakmile je žádost jednou odeslaná, appka to na obou místech
+  Obě možnosti vyžadují vyplněné povinné údaje a elektronicky
+  podepsanou žádost. Jakmile je žádost jednou odeslaná, appka to na obou místech
   zobrazí a nenabízí odeslání znovu, aby nešlo omylem poslat podruhé.
 
   Nahoře v okně Dokumenty, nad oběma záložkami, appka navíc zobrazuje
@@ -373,22 +410,37 @@ Z detailu nástupu se dále řídí:
   každé 3 dny, dokud se nevyřeší) připomene Personálnímu oddělení,
   pokud u nástupu s vyplněným osobním dotazníkem ještě nebyla žádost
   o prohlídku odeslána – společně s případnou stejnou připomínkou na
-  nezaslané nástupní dokumenty v jednom e-mailu.
+  nezaslané nástupní dokumenty a nezaslané nástupní informace (viz
+  níže) v jednom e-mailu.
+
+- **Nástupní informace** – v okně Dokumenty, záložka „Nástupní
+  informace", HR připraví a zaměstnanci odešle e-mail s praktickými
+  informacemi k nástupu (kam a kdy se dostavit, co s sebou přinést
+  – seznam se liší podle toho, jestli jde o úředníka, nebo
+  neúředníka). Appka hlídá, že e-mail byl odeslán, stejným principem
+  jako u žádosti o lékařskou prohlídku: 7 dní po založení záznamu
+  nástupu (a dál opakovaně každé 3 dny) připomene Personálnímu
+  oddělení, pokud nástupní informace ještě vůbec nebyly zaměstnanci
+  odeslané – společně s případnou stejnou připomínkou na nástupní
+  dokumenty a žádost o lékařskou prohlídku v jednom e-mailu. Nástupní
+  informace nemají tlačítko „Resetovat" (jen běžnou úpravu obsahu
+  formulářem).
 
   **Stav připravenosti a uzamčení nástupních dokumentů** – jakmile
   jsou u nástupu kompletně hotové (vyplněné/podepsané) všechny tři
-  nástupní dokumenty a zároveň odeslaná žádost o lékařskou prohlídku,
-  appka to sama pozná a v okně Dokumenty nahoře nabídne tlačítko
-  **„Označit jako hotové a zamknout"** – zároveň o tom opakovaně (každé
-  3 dny, i po přechodu nástupu na skutečný) připomíná Personálnímu
-  oddělení e-mailem, dokud to někdo neoznačí. Toto jednoznačné pole
-  (appka ho uvnitř eviduje jako „rozpracováno / připraveno /
-  uzamčeno") slouží jako budoucí podklad pro Systemizaci nebo jiné
-  napojené systémy, aby poznaly, že data k nástupu jsou kompletní
-  a připravená k přečtení. Jakmile je záznam takto uzamčený, nejde
-  dál upravovat ani nástupní dokumenty, ani žádost o lékařskou
-  prohlídku – odemknout ho zpátky k úpravám může jen HR nebo
-  administrátor appky tlačítkem „Odemknout" na stejném místě.
+  nástupní dokumenty, odeslaná žádost o lékařskou prohlídku a zároveň
+  odeslané nástupní informace, appka to sama pozná a v okně Dokumenty
+  nahoře nabídne tlačítko **„Označit jako hotové a zamknout"** –
+  zároveň o tom opakovaně (každé 3 dny, i po přechodu nástupu na
+  skutečný) připomíná Personálnímu oddělení e-mailem, dokud to někdo
+  neoznačí. Toto jednoznačné pole (appka ho uvnitř eviduje jako
+  „rozpracováno / připraveno / uzamčeno") slouží jako budoucí podklad
+  pro Systemizaci nebo jiné napojené systémy, aby poznaly, že data
+  k nástupu jsou kompletní a připravená k přečtení. Jakmile je záznam
+  takto uzamčený, nejde dál upravovat ani nástupní dokumenty, ani
+  žádost o lékařskou prohlídku, ani nástupní informace – odemknout ho
+  zpátky k úpravám může jen HR nebo administrátor appky tlačítkem
+  „Odemknout" na stejném místě.
 
 **Potvrzení skutečného nástupu, i když nástupní dokumenty ještě
 nejsou hotové.** Pokud při potvrzení skutečného nástupu dokumenty
@@ -639,11 +691,26 @@ je agenda přiřazená přímo, fialový odznak **„V zastoupení za {jméno}" 
 „Zástup – vaše pole"**, pokud ji vyřizujete jen jako zástup za někoho
 jiného. Pokud máte v sekci A přiřazeno víc než jeden řádek, nad tabulkou
 se zobrazí souhrnná lišta s počtem podepsaných/nepodepsaných a tlačítky
-**„Podepsat všechny své řádky"**, **„Podepsat všechny v zastoupení"**
-a **„Zrušit podpis všech"**, místo podepisování po jednom. Sloupec
+**„Podepsat veškerou svoji agendu"**, **„Podepsat veškerou svoji
+agendu v zástupu"** a **„Zrušit podpis všech"**, místo podepisování po
+jednom. Sloupec
 „Akce" v tabulce sekce A zůstává vždy celý viditelný i při horizontálním
 posunu tabulky (např. kvůli rozbalenému postrannímu panelu na menší
 obrazovce).
+
+**Přehled „Vaše agenda k podpisu".** Nahoře ve veřejné verzi výstupního
+listu appka ukazuje jeden sjednocený přehled vlastní agendy – žlutý box
+„Vaše agenda k podpisu – zbývá N položek" s nepodepsanými řádky
+rozdělenými podle role („Jako zaměstnanec" / „Jako vedoucí odboru" /
+„Jako odpovědná osoba za sekci B" / „Jako odpovědná osoba za sekci C" /
+„Běžná agenda (sekce A)") a pod ním zelený box „Již vyřízeno" se
+stejným rozdělením u už podepsaných.
+Dřív appka totéž upozornění zobrazovala vícekrát zvlášť (duplicitně);
+jde čistě o přehlednější zobrazení na obrazovce, obsah podepisování ani
+vygenerované PDF výstupního listu se tím nijak nemění. Appka zároveň
+upravila rozložení výstupního listu tak, aby se celý vešel i na menší
+notebooky bez nutnosti scrollovat, při zachování stejného zobrazení na
+větších obrazovkách.
 
 **Odpověď „Ne" v sekci A vyžaduje poznámku.** Bez vyplněné poznámky
 nejde takový řádek podepsat (ani v zastoupení) – appka tlačítko
@@ -696,12 +763,34 @@ všechny tři: při kliknutí na „Uložit" ve veřejné verzi potvrzovací okn
 („Uložit výstupní list?") vypíše, co jí ještě chybí.
 
 **Předání agendy (sekce C) – kdo a kdy dostane e-mail:** vedoucí odboru
-v sekci C vybere jeden ze tří způsobů předání agendy a svůj výběr
-podepíše (propojeno s podpisem v hlavičce výše). Teprve po podpisu a
-**uložení** appka automaticky odešle informační e-mail: na kontakt
-KITT6 (volba „OI-KITT6 předá na jiné funkční místo") nebo každé
-vybrané odpovědné osobě samostatně (volba „zůstává na neobsazeném
-funkčním místě", odpovědná osoba(y) za dokumenty). Oba e-maily mají
+v sekci C vybere jeden ze čtyř způsobů předání agendy a svůj výběr
+podepíše (propojeno s podpisem v hlavičce výše):
+
+- **„Předáno zaměstnancem do spisovny v e-spise"** – agenda byla
+  předána přes e-spis, appka tuto volbu jen zaznamená do výstupního
+  listu (nepovinná poznámka), e-mail se nikomu neposílá.
+- **„Předáno na jiné funkční místo"** – přímé předání bez
+  prostřednictví KITT6, s výběrem cílového funkčního místa ze
+  systemizace; appka volbu jen zaznamená do výstupního listu, e-mail
+  se nikomu automaticky neposílá (vedoucí informuje cílové místo sám).
+- **„KITT6 předá na jiné funkční místo"** – s výběrem cílového
+  funkčního místa ze systemizace.
+- **„Zůstává zatím na neobsazeném funkčním místě"** – s povinným
+  důvodem a výběrem jedné nebo víc odpovědných osob za dokumenty.
+
+U výstupních listů, kde už byl někdo podepsán nebo byla odeslána
+alespoň jedna pozvánka k podpisu ještě před zavedením této čtvrté
+volby, appka první volbu z historických důvodů nadále zobrazuje ve
+spojeném znění „Předáno zaměstnancem do spisovny v e-spise nebo
+předáno na jiné funkční místo" a samostatnou volbu „Předáno na jiné
+funkční místo" k ní vůbec nenabízí – zachovává se tak původní tvar
+záznamu bez ohledu na to, kdy byl list založen.
+
+Teprve po podpisu a **uložení** appka automaticky odešle informační
+e-mail jen u posledních dvou voleb: na kontakt KITT6 (volba „KITT6
+předá na jiné funkční místo") nebo každé vybrané odpovědné osobě
+samostatně (volba „zůstává na neobsazeném funkčním místě", odpovědná
+osoba(y) za dokumenty). Oba e-maily mají
 nejdřív krátkou uvozující větu a tabulku s údaji o zaměstnanci a
 vedoucím odboru (jméno, funkce a odbor toho, kdo volbu zvolil a
 podepsal), až pak vysvětlující text. U volby KITT6 je cílové funkční
@@ -717,6 +806,13 @@ jde o různé osoby a různé věci, takže vyplnění/podpis jedné sekce
 neblokuje druhou. Odpovědná osoba za sekci C je nezávislé pole (jde
 nastavit v okně „Osoby k podpisu" – výchozí hodnota zůstává vedoucí
 odboru, ale dá se změnit).
+
+**Nový bod agendy „e-spis – kontrola předání dokumentů".** V sekci A
+jsou nově dva samostatné řádky s tímto obsahem, které odkazují na
+volbu v sekci C výše – jeden podepisuje spisová služba (Bc. Martin
+Rokos), druhý KITT6 (Vladimír Šuvarina). Jde o běžné řádky sekce A,
+řídí se tedy stejnými pravidly jako ostatní (kdo smí podepsat, odpověď
+„Ne" vyžaduje poznámku atd.).
 
 Podpis **„Za Odbor služeb potvrzuje správnost Výpisu"** v sekci B je
 needitovatelné (disabled) tlačítko, dokud není vyplněn alespoň jeden
@@ -999,8 +1095,9 @@ nahrazený červený banner pro prošlé plánované termíny bez potvrzení
 ### 5.4 Zaměstnanecké změny
 
 **Jak založit změnu:** v menu **Změny** → nový záznam → zvolit typ
-(změna jména, změna pozice, obojí, nebo odchod na mateřskou dovolenou)
-→ vyplnit osobní číslo a nové údaje → uložit. Zaměstnance lze vybrat
+(změna jména, změna pozice, obojí, odchod na mateřskou/rodičovskou
+dovolenou, nebo návrat z mateřské/rodičovské dovolené) → vyplnit
+osobní číslo a nové údaje → uložit. Zaměstnance lze vybrat
 z EOS (údaje se jen předvyplní pro potřeby appky), nebo zadat ručně.
 
 Změny jsou čistě **informační**: nikdy se nepropisují do nástupů ani
@@ -1032,11 +1129,23 @@ odboru", případně kombinace obojího. Popisek je napříč celou appkou
 reporty) vždy sestavený stejným způsobem, takže se stejná změna
 všude popisuje stejnými slovy.
 
-**Odchod na mateřskou dovolenou** je samostatný typ změny – nemá
-starou/novou hodnotu, jen datum účinnosti (den odchodu). V přehledu,
-detailu i propojených záznamech se zobrazuje jako zvýrazněný, ale
-nekřiklavý štítek. V e-mailu s reportem má tento řádek navíc odkaz
-**„Přidat do kalendáře"** (viz kapitola 5.6).
+**Odchod na mateřskou/rodičovskou dovolenou** a **Návrat z mateřské/
+rodičovské dovolené** jsou samostatné typy změny – žádný z nich nemá
+starou/novou hodnotu, jen datum účinnosti (den odchodu, resp. den
+návratu). V přehledu, detailu i propojených záznamech se zobrazují
+jako zvýrazněný, ale nekřiklavý štítek. V e-mailu s reportem má tento
+řádek navíc odkaz **„Přidat do kalendáře"** (viz kapitola 5.6).
+
+**Informace vedoucímu.** Stejně jako u nástupů a odchodů (kapitoly 5.2
+a 5.3) je i u zaměstnanecké změny v přehledu tlačítko (ikonka obálky),
+kterým HR může kdykoli ručně poslat nebo znovu poslat vedoucímu odboru
+informační e-mail o změně – appka u tlačítka i v přehledu ukáže, jestli
+a kdy už byl odeslán. Appka navíc stejně jako u nástupů a odchodů
+pošle vedoucímu tento e-mail i automaticky, pokud má vyplněného
+vedoucího už v okamžiku založení změny (kontroluje se jednou denně
+v rámci stejného cronu jako zkušební doba, viz kapitola 5.2) – pokud
+se vedoucí doplní až dodatečně, je potřeba e-mail poslat ručně výše
+zmíněným tlačítkem.
 
 ### 5.5 Statistiky
 
@@ -1045,8 +1154,8 @@ Agregovaný pohled nad nástupy, odchody a změnami:
 - **KPI karty** – např. počty nástupů/odchodů, čistý přírůstek, podíl
   odchodů ve zkušební době.
 - **Hlavní grafy** – vývoj nástupů/odchodů v čase, fluktuace podle
-  odboru, změny podle typu v čase (změna jména, pozice, obojí i odchod
-  na mateřskou dovolenou zvlášť).
+  odboru, změny podle typu v čase (změna jména, pozice, obojí, odchod
+  na mateřskou/rodičovskou dovolenou i návrat z ní zvlášť).
 - **Zdraví procesu** – karty sledující stav dokumentů, hodnocení,
   výstupních listů a dodržování termínů.
 - **Vlastní pohledy** – uživatel si sestaví vlastní kombinaci metriky,
@@ -1082,19 +1191,29 @@ jen ADMIN, HR a IT – READONLY jej může prohlížet, ale ne odesílat
 (narozdíl od exportu PDF u Statistik, který READONLY odeslat smí – viz
 kapitola 3).
 
-Každý řádek v reportu (nástup, odchod i odchod na mateřskou dovolenou)
-má vlastní odkaz **„Přidat do kalendáře"** (Google kalendář).
-Celý e-mail navíc obsahuje jednu společnou přílohu .ics se všemi
-událostmi z reportu najednou, kterou jde v Outlooku nebo Apple
-Kalendáři otevřít a naimportovat vše hromadně jedním krokem (u Google
-kalendáře stejná příloha jde naimportovat přes jeho vlastní funkci
-Import v nastavení).
+**Kalendář se nabízí jen u reportu pro „vybranou skupinu" (plánované
+údaje)** – u reportu pro „všechny zaměstnance" (skutečné/proběhlé
+údaje) se nenabízí vůbec. U plánovaného reportu appka nevypisuje
+kalendářový odkaz zvlášť za každého zaměstnance, ale sečte všechny
+nástupy, odchody i zaměstnanecké změny (odchod na mateřskou/
+rodičovskou dovolenou, návrat z ní) podle data a za každý den v reportu
+vytvoří jednu souhrnnou událost s počty (např. „12. 1. – nástupy: 3,
+odchody: 1" a zvlášť „30. 1. – návrat z mateřské/rodičovské: 2, odchod
+na mateřskou/rodičovskou: 1"), s vlastním odkazem **„Přidat do
+kalendáře"** u každého takového dne. Celý e-mail navíc obsahuje jednu
+společnou přílohu .ics se všemi těmito souhrnnými událostmi najednou,
+kterou jde v Outlooku nebo Apple Kalendáři otevřít a naimportovat vše
+hromadně jedním krokem (u Google kalendáře stejná příloha jde
+naimportovat přes jeho vlastní funkci Import v nastavení).
 
 ### 5.7 Přehled dokumentů
 
 Stránka **Dokumenty** (`/dokumenty`) ukazuje jedním pohledem, jak na
-tom je s dokumenty každý člověk v aplikaci – nástupní dokumenty i
-výstupní list, seřazené podle roku, měsíce a osoby. Nástupy a Odchody jsou přepínatelné jako dvě záložky vedle
+tom je s dokumenty každý člověk v aplikaci – nástupní dokumenty
+(čestné prohlášení, osobní dotazník, mzdový dotazník), žádost
+o pracovnělékařskou prohlídku (jakmile ji HR vyplní a elektronicky
+podepíše) i výstupní list, seřazené podle roku, měsíce a osoby.
+Nástupy a Odchody jsou přepínatelné jako dvě záložky vedle
 sebe (ne pod sebou), aby se v dlouhém seznamu dalo rychleji
 orientovat.
 
@@ -1216,8 +1335,9 @@ včetně jména, e-mailu a času.
 | **Výstupní list**                        | Modální okno u odchodu se všemi akcemi k výstupnímu procesu (odeslání k podpisu, osoby k podpisu, PDF, zámek, historie)                                                                                                                                           |
 | **Dokument výstupní list**               | Hlavní součást okna Výstupní list – strukturovaný dokument se sekcemi majetek, agenda, střet zájmů, podpis (v kódu appky označovaný jako „exit-checklist")                                                                                                        |
 | **Osoby k podpisu**                      | Skupina lidí (zaměstnanec, vedoucí, případně další signatáři, i v zastoupení), kterým HR naposledy poslala výstupní list k podpisu; podle ní se řídí cílené připomínky i to, kdo smí podepisovat – kdo z ní byl odebraný, nesmí podepsat, dokud není vrácen zpět  |
-| **Žádost o pracovnělékařskou prohlídku** | Formulář pro vstupní lékařskou prohlídku nového zaměstnance, generovaný appkou ve vzhledu skutečného formuláře úřadu; HR ho vytiskne, nechá podepsat/orazítkovat a podepsanou naskenovanou verzi nahraje zpět k přiložení do e-mailu zaměstnanci.                 |
-| **Zaměstnanecká změna**                  | Informační záznam o změně jména a/nebo pozice u stávajícího zaměstnance                                                                                                                                                                                           |
+| **Žádost o pracovnělékařskou prohlídku** | Formulář pro vstupní lékařskou prohlídku nového zaměstnance, generovaný appkou ve vzhledu skutečného formuláře úřadu; HR ho podepisuje elektronicky přímo v appce (bez tisku a skenování) a podepsané PDF odesílá e-mailem zaměstnanci.                 |
+| **Zaměstnanecká změna**                  | Informační záznam o změně jména a/nebo pozice, odchodu na mateřskou/rodičovskou dovolenou nebo návratu z ní u stávajícího zaměstnance                                                                                                                            |
+| **API token**                            | Osobní přístupový klíč pro verzované veřejné API appky (`/api/1.0/...`), který v Administraci vygeneruje ADMIN pro konkrétního uživatele appky; zobrazí se v čitelné podobě jen jednou, při zrušení nebo odebrání role uživateli přestane fungovat               |
 | **Osobní číslo**                         | Identifikátor zaměstnance, podle kterého se automaticky propojují nástup a odchod                                                                                                                                                                                 |
 | **Upomínka na konec PP**                 | Automatická e-mailová upomínka pro osoby k podpisu a souhrnný report pro HR, 14/7/5/3/2/1/0 den před **plánovaným** koncem pracovního poměru, pokud výstupní list ještě není hotový (plus kontrola vedoucího a střetu zájmů ještě před prvním odesláním pozvánek) |
 | **Smazané záznamy**                      | Přehled smazaných nástupů/odchodů/změn s možností obnovení                                                                                                                                                                                                        |

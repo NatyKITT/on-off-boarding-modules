@@ -12,10 +12,16 @@ type ChangeType =
   | "NAME"
   | "NAME_AND_POSITION"
   | "MATERNITY_LEAVE"
+  | "RETURN_FROM_MATERNITY_LEAVE"
 
 export type EmployeeChangeReportRow = {
   id: number
-  type: "POSITION" | "NAME" | "NAME_AND_POSITION" | "MATERNITY_LEAVE"
+  type:
+    | "POSITION"
+    | "NAME"
+    | "NAME_AND_POSITION"
+    | "MATERNITY_LEAVE"
+    | "RETURN_FROM_MATERNITY_LEAVE"
   status: string
   audience: string | null
 
@@ -102,7 +108,8 @@ export async function GET(req: Request) {
     changeTypeParam === "POSITION" ||
     changeTypeParam === "NAME" ||
     changeTypeParam === "NAME_AND_POSITION" ||
-    changeTypeParam === "MATERNITY_LEAVE"
+    changeTypeParam === "MATERNITY_LEAVE" ||
+    changeTypeParam === "RETURN_FROM_MATERNITY_LEAVE"
       ? changeTypeParam
       : "all"
 

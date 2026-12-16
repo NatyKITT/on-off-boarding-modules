@@ -3,7 +3,8 @@
 import { Fragment, useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
+import { useNavigationGuardContext } from "@/contexts/navigation-guard-context"
 import { SidebarNavItem } from "@/types"
 import {
   AlertTriangle,
@@ -33,11 +34,48 @@ interface DashboardSidebarProps {
   isProduction?: boolean
 }
 
+function navigateGuarded(
+  router: ReturnType<typeof useRouter>,
+  navigationGuard: ReturnType<typeof useNavigationGuardContext>,
+  href: string
+) {
+  const action = () => router.push(href)
+  if (navigationGuard) {
+    navigationGuard.guardedNavigate(action)
+  } else {
+    action()
+  }
+}
+
+function guardedLinkClickHandler(
+  event: React.MouseEvent<HTMLAnchorElement>,
+  router: ReturnType<typeof useRouter>,
+  navigationGuard: ReturnType<typeof useNavigationGuardContext>,
+  href: string,
+  currentPath: string | null
+) {
+  if (
+    href === currentPath ||
+    event.defaultPrevented ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey ||
+    event.button !== 0
+  )
+    return
+
+  event.preventDefault()
+  navigateGuarded(router, navigationGuard, href)
+}
+
 export function DashboardSidebar({
   links,
   isProduction = true,
 }: DashboardSidebarProps) {
   const path = usePathname()
+  const router = useRouter()
+  const navigationGuard = useNavigationGuardContext()
   const { isTablet } = useMediaQuery()
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(!isTablet)
 
@@ -65,6 +103,15 @@ export function DashboardSidebar({
                   <Link
                     href="/prehled"
                     prefetch={false}
+                    onClick={(e) =>
+                      guardedLinkClickHandler(
+                        e,
+                        router,
+                        navigationGuard,
+                        "/prehled",
+                        path
+                      )
+                    }
                     className="flex items-center gap-2"
                   >
                     {isSidebarExpanded && (
@@ -132,6 +179,16 @@ export function DashboardSidebar({
                               <Link
                                 href={item.disabled ? "#" : item.href}
                                 prefetch={false}
+                                onClick={(e) =>
+                                  !item.disabled &&
+                                  guardedLinkClickHandler(
+                                    e,
+                                    router,
+                                    navigationGuard,
+                                    item.href,
+                                    path
+                                  )
+                                }
                                 aria-current={isActive ? "page" : undefined}
                                 className={cn(
                                   "flex items-center gap-3 rounded-md p-2 text-sm font-medium hover:bg-muted",
@@ -156,6 +213,16 @@ export function DashboardSidebar({
                                   <Link
                                     href={item.disabled ? "#" : item.href}
                                     prefetch={false}
+                                    onClick={(e) =>
+                                      !item.disabled &&
+                                      guardedLinkClickHandler(
+                                        e,
+                                        router,
+                                        navigationGuard,
+                                        item.href,
+                                        path
+                                      )
+                                    }
                                     aria-current={isActive ? "page" : undefined}
                                     className={cn(
                                       "flex items-center gap-3 rounded-md py-2 text-sm font-medium hover:bg-muted",
@@ -208,6 +275,8 @@ export function MobileSheetSidebar({
   isProduction = true,
 }: DashboardSidebarProps) {
   const path = usePathname()
+  const router = useRouter()
+  const navigationGuard = useNavigationGuardContext()
   const [open, setOpen] = useState(false)
   const { isSm, isMobile } = useMediaQuery()
 
@@ -254,8 +323,16 @@ export function MobileSheetSidebar({
                         item.href && (
                           <Fragment key={`link-fragment-${item.title}`}>
                             <Link
-                              onClick={() => {
-                                if (!item.disabled) setOpen(false)
+                              onClick={(e) => {
+                                if (item.disabled) return
+                                setOpen(false)
+                                guardedLinkClickHandler(
+                                  e,
+                                  router,
+                                  navigationGuard,
+                                  item.href,
+                                  path
+                                )
                               }}
                               href={item.disabled ? "#" : item.href}
                               prefetch={false}

@@ -2,16 +2,46 @@
 
 Historie významných změn v aplikaci On-Off-Boarding Modul. Nejnovější verze nahoře.
 
-## 0.18.7 – 2026-12-01
+## 0.19.0 – 2026-12-16
+
+### Nové
+
+- **API tokeny a veřejné API 1.0** – administrátoři (role se správou uživatelů) mohou v Adminu vygenerovat API token napojený na konkrétního uživatele (zobrazí se v čistém textu jen jednou, appka ukládá jen hash a prefix), lze ho kdykoli zrušit. Nové verzované REST API (`/api/1.0/...`, dokumentace na `/api/1.0/doc`) umožňuje přes tento token číst data o nástupech, odchodech a zaměstnaneckých změnách (seznamy se stránkováním a filtry, detail záznamu) z externích systémů bez běžného přihlášení do appky.
+- **Elektronický podpis žádosti o vstupní pracovnělékařskou prohlídku** – žádost už není nutné tisknout, nechat podepsat/orazítkovat a naskenovanou verzi nahrávat zpět; podpis (jméno a čas) se teď ukládá přímo v appce, appka před podpisem zkontroluje, že jsou vyplněné všechny potřebné údaje, podpis lze i zrušit. Přibylo tlačítko „Náhled žádosti" a možnost odeslat podepsané PDF rovnou e-mailem.
+- **Nový typ zaměstnanecké změny „Návrat z mateřské/rodičovské dovolené"**, doplňující existující „Odchod na mateřskou/rodičovskou dovolenou" – se stejným zapojením do přehledů, filtrů, historie, statistik i e-mailových reportů.
+- **Appka nově umí informovat vedoucího odboru i o zaměstnaneckých změnách** (dřív to uměla jen u nástupů a odchodů) – stejné okno pro ruční odeslání i pro automatickou notifikaci při změně údajů, se stavem odeslání přímo u záznamu.
+- **Dotazník pro vedení mzdové agendy** – doplněna doručovací adresa (povinná volba, zda je shodná s adresou trvalého pobytu, nebo se liší; údaj se nabízí k převzetí i z/do Osobního dotazníku a promítá se i do PDF).
+- **Osobní dotazník** – Rodné číslo je nově povinné s možností zaškrtnout „Nemám přidělené české rodné číslo"; Titul před jménem, Titul za jménem a Vědecká hodnost jsou nově povinné s možností zaškrtnout „Nemám…", stejně jako u Dotazníku pro vedení mzdové agendy.
+- **Nový bod agendy výstupního listu „e-spis – kontrola předání dokumentů"** u vedoucího oddělení spisové služby, vedle stávajícího „závazky vůči centrální spisovně".
+- **Nová varianta předání agendy „option1b" v sekci C výstupního listu** (vlastní cíl/pozice/odbor/oddělení) vedle stávajících možností.
+- **Možnost skrýt navržené výchozí podepisující u výstupního listu.**
+- **Seznam nástupů nově ukazuje i stav odeslání žádosti o lékařskou prohlídku a nástupních informací.**
+- **Historie nástupu/dokumentu jde nově filtrovat podle konkrétního pole**, ne jen zobrazit celá.
 
 ### Opravy
 
-- **Pozvánka originálovi, který má zároveň pendingItems i nově přidané zástupce, už nevypisuje stejnou agendu dvakrát** – dřív appka v jednom e-mailu zobrazila stejný seznam "co zbývá podepsat" jednou pod "Vaše agenda" a znovu pod "Agenda, kterou mají zástupci ověřit a podepsat"; nově se vypíše jen jednou, nadpis zmíní, že se týká i zástupců.
-- **Dokončovací e-mail s finálním PDF je nově ve dvou verzích** – Personální oddělení dostává plnou verzi (tabulka s údaji o zaměstnanci, pak instrukce k předání zápočtového listu a zamčení výstupního listu, tlačítko/odkaz na otevření výstupního listu), všichni ostatní příjemci (vedoucí odboru a jeho zástup, odpovědná osoba za sekci C, mzdová účtárna, kontakty spisové služby) dostávají jen krátkou informační verzi bez těchto instrukcí a bez tlačítka/odkazu – to je úkol jen pro Personální oddělení.
-- **Oddělení a Odbor se napříč všemi e-maily výstupního listu zobrazují jako jeden spojený řádek** (např. "Oddělení a Odbor: Odd. vnitřní správy – Odbor služeb"), ne rozdělené na dva samostatné řádky ani smíchané do řádku Pozice.
-- **Poznámka o spoluzástupcích nově uvádí u každé další zastupující osoby i funkci a odbor**, ne jen jméno.
-- Několik formulací v e-mailech o zastoupení přeformulováno, aby zněly přirozeněji a správně skloňovaly jednotné/množné číslo ("K vaší agendě tohoto výstupního listu je/jsou navíc přiřazen(i)…", "I se zástupcem/zástupci zůstáváte hlavní odpovědnou osobou…", "Zastoupení za X je nastaveno i pro: Y" bez nutnosti rozlišovat rod).
-- **E-mail zaměstnanci o dokončení výstupního listu nově vždy pod tabulkou s jeho údaji uvede, že příloha obsahuje PDF vyplněného výstupního listu.**
+- **Interní zobrazení dotazníků (Osobní dotazník, Dotazník pro vedení mzdové agendy, Čestné prohlášení) už nezobrazuje jméno, pozici a odbor zaměstnance dvakrát** – dřív se tyto údaje ukázaly jednou v rámečku nad formulářem a znovu uvnitř formuláře; teď zůstávají jen uvnitř formuláře.
+- **V interní aplikaci se pod tlačítkem „Zavřít dokument" už nezobrazuje prázdná orámovaná sekce bez obsahu** – mohla se objevit u dokumentu, který byl dříve upravený, ale zrovna se znovu edituje; sekce se teď zobrazí jen tehdy, když má opravdu co ukázat.
+- **Starší, už dříve vyplněné dotazníky se po otevření k úpravě nerozbijí kvůli nově přidaným povinným polím** (doručovací adresa, tituly, rodné číslo) – appka jim doplní rozumné výchozí hodnoty, takže uložení projde beze změny původního obsahu.
+- **Přiřazení nové osoby do sekce C a propojení se sekcí/rolí vedoucího se už vždy správně uloží a odešle pozvánku** – opraveny tři na sebe navazující chyby (hodnoty z formuláře „Vyměnit" se ztrácely před potvrzením, nově přiřazená osoba se nezaškrtla k odeslání, a stejná osoba jako vedoucí nešla sekci C přiřadit jako samostatně potvrzovanou roli).
+- **Postranní menu, mobilní menu, uživatelské menu a vyhledávání už respektují rozpracovaný výstupní list** – kliknutí na odkaz v nich se dřív nezeptalo na neuložené změny, protože nejde o klasickou navigaci s potvrzením; teď se ptají stejně jako ostatní odchody ze stránky.
+- **Výstupní list se nově vejde i na menší notebooky bez nutnosti scrollovat**, při zachování původního zobrazení na větších obrazovkách.
+- **„Vaše agenda k podpisu" u vedoucího odboru nově správně zahrnuje i předávací protokol (sekce A)**, ne jen podpis v patičce.
+- **Dialog „neuložené změny" u veřejného vyhodnocení zkušební doby se dřív vůbec nezobrazil** – teď je zapojený.
+- **Chyba při ukládání vyhodnocení zkušební doby (interně i veřejně) už neohlásí úspěch.**
+- **Sjednocené deep-linky** v e-mailech o obnovení smazaného záznamu (`?highlight=id` místo `/id`).
+- **Synchronizovaný horní posuvník u širokých tabulek** (nástupy, odchody, zaměstnanecké změny).
+- **Oprava popisku typu změny ve statistikách** – filtrování/rozpad podle typu změny dřív zobrazoval syrovou hodnotu (např. „MATERNITY_LEAVE"), teď správný český popisek.
+- **Oprava kalendářové přílohy (.ics) u reportů zaměstnaneckých změn** – dřív se nástupy/odchody počítaly dvakrát (plánované i už proběhlé zvlášť).
+- **Oprava dohledání vedoucího odboru v systemizaci** – pokud byl bezprostřední nadřízený ve skutečnosti vedoucí pododdělení (např. spisové služby), appka ho mylně brala jako vedoucího celého odboru.
+- **Už dříve podepsané/odeslané výstupní listy se nerozpadnou kvůli nově přidaným řádkům/polím** – zobrazí se v původní, historické podobě.
+
+### Vzhled
+
+- **Tlačítka „Podepsat veškerou svoji agendu" a „…v zástupu" u sekce A výstupního listu** přejmenována a sjednocena do stejného stylu (bílé pozadí, zelené orámování).
+- **Tlačítko „Zrušit podpis všech" má nově červený text.**
+- **Dotazník pro vedení mzdové agendy a Osobní dotazník** – Titul před/za jménem vedle sebe, Vědecká hodnost/Akademické hodnosti samostatně pod nimi; Datum narození a Rodné číslo na celou šířku.
+- **Hlavička veřejného výstupního listu** sloučila dříve duplicitní upozornění do jednoho přehledu „Vaše agenda k podpisu", rozděleného podle role (zaměstnanec / vedoucí / sekce B / sekce C).
 
 ## 0.18.6 – 2026-11-30
 

@@ -22,6 +22,7 @@ export type DocumentHistoryEvent = {
   by: string | null
   message: string | null
   createdAt: string
+  typeLabel?: string
 }
 
 export function DocumentHistoryDialog({
@@ -116,9 +117,16 @@ export function DocumentHistoryDialog({
                     className="rounded-lg border bg-muted/30 p-3 sm:p-4"
                   >
                     <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                      <Badge variant="outline" className="w-fit">
-                        {actionLabel(event.action)}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {event.typeLabel && (
+                          <Badge variant="secondary" className="w-fit">
+                            {event.typeLabel}
+                          </Badge>
+                        )}
+                        <Badge variant="outline" className="w-fit">
+                          {actionLabel(event.action)}
+                        </Badge>
+                      </div>
 
                       <div className="flex flex-col gap-1 text-xs text-muted-foreground sm:items-end">
                         {event.by && (

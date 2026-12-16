@@ -1,7 +1,10 @@
 import "server-only"
 
 import { prisma } from "@/lib/db"
-import { normalizePersonalNumber } from "@/lib/employment-linking"
+import {
+  getEmployeeChangeTypeLabel,
+  normalizePersonalNumber,
+} from "@/lib/employment-linking"
 
 import type {
   ChangesByTypeMonthPoint,
@@ -402,6 +405,7 @@ async function getChangesByTypeMonthly(
       NAME: 0,
       NAME_AND_POSITION: 0,
       MATERNITY_LEAVE: 0,
+      RETURN_FROM_MATERNITY_LEAVE: 0,
     }
     point[row.type] += 1
     byMonth.set(key, point)
@@ -772,7 +776,9 @@ function dimensionLabelFor(
     case "positionType":
       return row.positionType === "MANAGERIAL" ? "Manažerská" : "Běžná"
     case "changeType":
-      return row.changeType ?? "Neuvedeno"
+      return row.changeType
+        ? getEmployeeChangeTypeLabel(row.changeType)
+        : "Neuvedeno"
     case "month":
       return row.date ? monthKey(row.date) : "Neuvedeno"
     default:

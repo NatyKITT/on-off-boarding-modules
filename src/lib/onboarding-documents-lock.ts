@@ -52,7 +52,7 @@ export async function notifyEmploymentDocumentsRemoved(
       department: true,
       unitName: true,
       medicalExamRequestSentAt: true,
-      medicalExamSignedFiles: { select: { id: true }, take: 1 },
+      medicalExamSignedAt: true,
     },
   })
 
@@ -68,8 +68,7 @@ export async function notifyEmploymentDocumentsRemoved(
   })
 
   const medicalExamPending =
-    Boolean(existing.medicalExamRequestSentAt) &&
-    existing.medicalExamSignedFiles.length === 0
+    Boolean(existing.medicalExamRequestSentAt) && !existing.medicalExamSignedAt
 
   if (draftDocuments.length === 0 && !medicalExamPending) return
 
@@ -145,7 +144,7 @@ export async function notifyEmploymentDocumentsAvailableAgain(
       department: true,
       unitName: true,
       medicalExamRequestSentAt: true,
-      medicalExamSignedFiles: { select: { id: true }, take: 1 },
+      medicalExamSignedAt: true,
     },
   })
 
@@ -163,8 +162,7 @@ export async function notifyEmploymentDocumentsAvailableAgain(
   })
 
   const medicalExamPending =
-    Boolean(existing.medicalExamRequestSentAt) &&
-    existing.medicalExamSignedFiles.length === 0
+    Boolean(existing.medicalExamRequestSentAt) && !existing.medicalExamSignedAt
 
   const employeeName = buildEmployeeName(existing)
   const documentLinks = draftDocuments

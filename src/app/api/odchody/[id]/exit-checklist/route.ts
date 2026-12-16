@@ -34,6 +34,8 @@ import {
   getBaselineRecord,
   getOrCreateChecklist,
   handoverSummaryLabel,
+  isLegacyExitChecklistShape,
+  isRowAddedAfterLegacyShape,
   mapToExitChecklistData,
   preserveHandoverSendMetadata,
   resolutionLabel,
@@ -765,7 +767,7 @@ export async function PUT(
       const existingCompletionMetadata =
         getExistingCompletionMetadata(currentHeader)
 
-      const updatedHeader: Prisma.InputJsonObject = {
+      const updatedHeaderFields: Prisma.InputJsonObject = {
         employeeName: header.employeeName,
         personalNumber: header.personalNumber,
         department: header.department,
@@ -790,14 +792,37 @@ export async function PUT(
         kitt6OptionContact: currentHeader.kitt6OptionContact ?? null,
       }
 
+      const retiredHeaderFields = Object.fromEntries(
+        Object.entries(currentHeader).filter(
+          ([key]) => !(key in updatedHeaderFields)
+        )
+      ) as Prisma.InputJsonObject
+
+      const updatedHeader: Prisma.InputJsonObject = {
+        ...retiredHeaderFields,
+        ...updatedHeaderFields,
+      }
+
       const resolutionChanges: string[] = []
       const unresolvedItems: ExitChecklistUnresolvedItem[] = []
       let unresolvedChanged = false
+
+      const isLegacyShape = isLegacyExitChecklistShape(
+        checklist.items,
+        currentHeader
+      )
 
       for (let index = 0; index < EXIT_CHECKLIST_ROWS.length; index++) {
         const rowDef = EXIT_CHECKLIST_ROWS[index]
         const incoming = items.find((item) => item.key === rowDef.key)
         const existing = checklist.items.find((item) => item.key === rowDef.key)
+
+        if (
+          !existing &&
+          isLegacyShape &&
+          isRowAddedAfterLegacyShape(rowDef.key)
+        )
+          continue
 
         const canTouchRow = canOverwriteSignature(
           {
@@ -898,36 +923,40 @@ export async function PUT(
           clearedLabels
         )
 
-        await tx.exitChecklistItem.upsert({
-          where: {
-            checklistId_key: {
+        if (existing) {
+          await tx.exitChecklistItem.update({
+            where: { id: existing.id },
+            data: {
+              ...(existing.signedAt
+                ? {}
+                : {
+                    department: rowDef.organization,
+                    label: rowDef.obligation,
+                  }),
+              order: index,
+              resolution,
+              note,
+              signedByName,
+              signedByEmail,
+              signedAt,
+            },
+          })
+        } else {
+          await tx.exitChecklistItem.create({
+            data: {
               checklistId: checklist.id,
               key: rowDef.key,
+              department: rowDef.organization,
+              label: rowDef.obligation,
+              order: index,
+              resolution,
+              note,
+              signedByName,
+              signedByEmail,
+              signedAt,
             },
-          },
-          update: {
-            department: rowDef.organization,
-            label: rowDef.obligation,
-            order: index,
-            resolution,
-            note,
-            signedByName,
-            signedByEmail,
-            signedAt,
-          },
-          create: {
-            checklistId: checklist.id,
-            key: rowDef.key,
-            department: rowDef.organization,
-            label: rowDef.obligation,
-            order: index,
-            resolution,
-            note,
-            signedByName,
-            signedByEmail,
-            signedAt,
-          },
-        })
+          })
+        }
       }
 
       const assetsAddedLabels: string[] = []
@@ -1366,7 +1395,10 @@ export async function PUT(
       ).filter((email) => !hrRecipientsSet.has(email))
       const baseUrl = getAppBaseUrl()
 
-      if ((hrRecipients.length > 0 || everyoneElseRecipients.length > 0) && baseUrl) {
+      if (
+        (hrRecipients.length > 0 || everyoneElseRecipients.length > 0) &&
+        baseUrl
+      ) {
         try {
           const pdfBuffer = await tryFetchExitChecklistPdfBuffer({
             cookie: req.headers.get("cookie") ?? "",

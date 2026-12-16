@@ -1,13 +1,21 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { CheckCircle, Loader2, Lock, XCircle } from "lucide-react"
+import {
+  AlertTriangle,
+  CheckCircle,
+  Loader2,
+  Lock,
+  XCircle,
+} from "lucide-react"
 
 import type { ExitChecklistData } from "@/types/exit-checklist"
 
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard"
+import { getCurrentUserExitChecklistAgenda } from "@/lib/exit-checklist-completion"
 
+import { UnsavedChangesDialog } from "@/components/common/unsaved-changes-dialog"
 import { ExitChecklistForm } from "@/components/forms/exit-checklist-form"
 
 type Props = {
@@ -26,11 +34,46 @@ export function PublicExitChecklistShell({ token, currentUserEmail }: Props) {
   const [saved, setSaved] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [saveTrigger, setSaveTrigger] = useState(0)
+  const [formSaving, setFormSaving] = useState(false)
   const [showLoginSuccess, setShowLoginSuccess] = useState(loginSuccess)
+  const saveAndLeaveRef = useRef(false)
 
   const isLockedForPublic = Boolean(data?.lockedAt)
 
-  useUnsavedChangesGuard(dirty)
+  const agenda = data
+    ? getCurrentUserExitChecklistAgenda(data, currentUserEmail)
+    : []
+  const hasUnsignedOwnAgenda =
+    !isLockedForPublic && agenda.some((entry) => !entry.signed)
+
+  const { isDialogOpen, closeDialog, proceed } = useUnsavedChangesGuard(
+    dirty || hasUnsignedOwnAgenda
+  )
+
+  const handleSaved = useCallback(
+    (newData: ExitChecklistData) => {
+      setData(newData)
+      setSaved(true)
+      setDirty(false)
+
+      if (saveAndLeaveRef.current) {
+        saveAndLeaveRef.current = false
+        proceed()
+      }
+    },
+    [proceed]
+  )
+
+  function discardAndLeave() {
+    setDirty(false)
+    proceed()
+  }
+
+  function saveAndLeave() {
+    saveAndLeaveRef.current = true
+    closeDialog()
+    setSaveTrigger((t) => t + 1)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -80,6 +123,19 @@ export function PublicExitChecklistShell({ token, currentUserEmail }: Props) {
     }
   }, [token])
 
+  const refreshData = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/odchody/public/${token}`, {
+        cache: "no-store",
+        credentials: "include",
+      })
+      const json = await res.json().catch(() => null)
+      if (res.ok && json?.data) {
+        setData(json.data as ExitChecklistData)
+      }
+    } catch {}
+  }, [token])
+
   useEffect(() => {
     if (!showLoginSuccess) return
 
@@ -118,6 +174,14 @@ export function PublicExitChecklistShell({ token, currentUserEmail }: Props) {
           </div>
         )}
 
+        {!loading && !isLockedForPublic && dirty && (
+          <div className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+            <AlertTriangle className="size-4 shrink-0" />
+            Formulář má neuložené změny. Pokud nekliknete na tlačítko „Uložit“,
+            všechny vaše změny budou ztracené a vaše podpisy se neuloží.
+          </div>
+        )}
+
         {loading && (
           <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
             <Loader2 className="size-6 animate-spin" />
@@ -153,16 +217,29 @@ export function PublicExitChecklistShell({ token, currentUserEmail }: Props) {
             currentUserEmail={currentUserEmail}
             initialData={data}
             onDirtyChange={setDirty}
+            onSavingChange={setFormSaving}
             externalSaveTrigger={saveTrigger}
             onRequestSave={() => setSaveTrigger((t) => t + 1)}
-            onSaved={(newData) => {
-              setData(newData)
-              setSaved(true)
-              setDirty(false)
-            }}
+            onSaved={handleSaved}
+            onRequestDataRefresh={refreshData}
           />
         )}
       </div>
+
+      <UnsavedChangesDialog
+        open={isDialogOpen}
+        onStay={closeDialog}
+        onDiscard={discardAndLeave}
+        onSaveAndLeave={dirty ? saveAndLeave : undefined}
+        saving={formSaving}
+        title={dirty ? undefined : "Nedokončená agenda"}
+        description={
+          dirty
+            ? undefined
+            : "Ve výstupním listu vám ještě zbývá nevyplněná nebo nepodepsaná agenda. Opravdu chcete odejít?"
+        }
+        discardLabel={dirty ? undefined : "Odejít"}
+      />
     </div>
   )
 }

@@ -35,7 +35,12 @@ import { HistoryDialog } from "@/components/history/history-dialog"
 
 type ChangeData = {
   id: number
-  type: "POSITION" | "NAME" | "NAME_AND_POSITION" | "MATERNITY_LEAVE"
+  type:
+    | "POSITION"
+    | "NAME"
+    | "NAME_AND_POSITION"
+    | "MATERNITY_LEAVE"
+    | "RETURN_FROM_MATERNITY_LEAVE"
   status: "DRAFT" | "APPLIED" | "CANCELLED"
   audience: string | null
   effectiveDate: string
@@ -330,7 +335,10 @@ export function EmployeeChangeDetailClient({ data }: { data: ChangeData }) {
             <User className="mt-0.5 size-5 text-muted-foreground" />
             <div className="space-y-1 text-sm">
               <p className="font-medium">Typ změny</p>
-              <Badge variant="outline">
+              <Badge
+                variant="outline"
+                className="whitespace-normal rounded-md px-3 py-1.5 text-left leading-snug"
+              >
                 {getEmployeeChangeDetailLabel(data)}
               </Badge>
             </div>
@@ -420,10 +428,26 @@ export function EmployeeChangeDetailClient({ data }: { data: ChangeData }) {
           </CardHeader>
           <CardContent>
             <div className="rounded-md bg-green-50 px-3 py-2 font-medium text-green-900 dark:bg-green-950/30 dark:text-green-200">
-              Odchod na mateřskou dovolenou
+              Odchod na mateřskou/rodičovskou dovolenou
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
               Účinnost {fmtDate(data.effectiveDate)} = den odchodu.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {data.type === "RETURN_FROM_MATERNITY_LEAVE" && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Změna</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="rounded-md bg-green-50 px-3 py-2 font-medium text-green-900 dark:bg-green-950/30 dark:text-green-200">
+              Návrat z mateřské/rodičovské dovolené
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Účinnost {fmtDate(data.effectiveDate)} = den návratu.
             </p>
           </CardContent>
         </Card>

@@ -164,10 +164,10 @@ export async function POST(request: Request) {
       kind: kind,
     })
 
-    const icsAttachment = buildEmailRecordsIcsAttachment(
-      emailRecords,
-      `report-${month}.ics`
-    )
+    const icsAttachment =
+      kind === "planned"
+        ? buildEmailRecordsIcsAttachment(emailRecords, `report-${month}.ics`)
+        : null
 
     await sendMail({
       bcc: reportRecipients,

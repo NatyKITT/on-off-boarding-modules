@@ -224,8 +224,12 @@ function toOffboardingDepartureConfirmationPayload(payload: QueuePayload) {
   }
 }
 
-function toNewRecordKind(value: unknown): "ONBOARDING" | "OFFBOARDING" {
-  return value === "OFFBOARDING" ? "OFFBOARDING" : "ONBOARDING"
+function toNewRecordKind(
+  value: unknown
+): "ONBOARDING" | "OFFBOARDING" | "EMPLOYEE_CHANGE" {
+  if (value === "OFFBOARDING" || value === "EMPLOYEE_CHANGE") return value
+
+  return "ONBOARDING"
 }
 
 function toNewRecordMissingManagerPayload(payload: QueuePayload) {

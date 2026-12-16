@@ -225,14 +225,19 @@ export async function POST(request: Request) {
     text = rendered.text
     subject = rendered.subject
 
+    const gatedMaternityChangeRecords = changeEmailRecords.filter((c) => {
+      if (c.type === "MATERNITY_LEAVE") return offboardingsPlanned.length > 0
+      if (c.type === "RETURN_FROM_MATERNITY_LEAVE")
+        return onboardingsPlanned.length > 0
+      return false
+    })
+
     const icsAttachment = buildCombinedReportIcsAttachment({
       records: [
         ...onboardingsPlanned.map((o) => toEmailRecord(o, "onboarding")),
-        ...onboardingsActual.map((o) => toEmailRecord(o, "onboarding")),
         ...offboardingsPlanned.map((o) => toEmailRecord(o, "offboarding")),
-        ...offboardingsActual.map((o) => toEmailRecord(o, "offboarding")),
       ],
-      changes: changeEmailRecords,
+      changes: gatedMaternityChangeRecords,
     })
 
     await sendMail({

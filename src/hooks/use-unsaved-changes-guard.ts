@@ -1,10 +1,13 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useNavigationGuardContext } from "@/contexts/navigation-guard-context"
 
 export function useUnsavedChangesGuard(dirty: boolean) {
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
+
+  const navigationGuardContext = useNavigationGuardContext()
 
   useEffect(() => {
     function handleBeforeUnload(event: BeforeUnloadEvent) {
@@ -26,6 +29,12 @@ export function useUnsavedChangesGuard(dirty: boolean) {
       action()
     }
   }, [])
+
+  useEffect(() => {
+    if (!navigationGuardContext) return
+    navigationGuardContext.registerGuard(dirty ? guardAction : null)
+    return () => navigationGuardContext.registerGuard(null)
+  }, [dirty, guardAction, navigationGuardContext])
 
   const allowProgrammaticPopRef = useRef(false)
 

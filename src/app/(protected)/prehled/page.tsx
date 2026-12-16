@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { EmployeeChangeForm } from "@/components/forms/employee-change-form"
 import {
   OffboardingFormUnified,
   type FormValues as OffFormValues,
@@ -73,8 +74,14 @@ const localizer = dateFnsLocalizer({
   locales: { cs },
 })
 
-type EventType = "plannedStart" | "actualStart" | "plannedEnd" | "actualEnd"
-type EntityKind = "onb" | "off" | "cluster" | "combo" | "group"
+type EventType =
+  | "plannedStart"
+  | "actualStart"
+  | "plannedEnd"
+  | "actualEnd"
+  | "maternityLeave"
+  | "returnFromMaternityLeave"
+type EntityKind = "onb" | "off" | "change" | "cluster" | "combo" | "group"
 
 interface CalendarEvent {
   id: string
@@ -138,11 +145,24 @@ type OffRow = {
   status?: "NEW" | "IN_PROGRESS" | "COMPLETED"
 }
 
+type ChangeRow = {
+  id: number
+  type: string
+  status: string
+  effectiveDate: string
+  titleBefore?: string | null
+  name: string
+  surname: string
+  titleAfter?: string | null
+}
+
 const COLORS: Record<EventType, string> = {
   plannedStart: "#3b82f6",
   actualStart: "#22c55e",
   plannedEnd: "#f97316",
   actualEnd: "#ef4444",
+  maternityLeave: "#7c3aed",
+  returnFromMaternityLeave: "#c084fc",
 }
 
 const TYPE_LABEL: Record<EventType, string> = {
@@ -150,6 +170,8 @@ const TYPE_LABEL: Record<EventType, string> = {
   actualStart: "Skutečný nástup",
   plannedEnd: "Plánovaný odchod",
   actualEnd: "Skutečný odchod",
+  maternityLeave: "Odchod na mateřskou/rodičovskou dovolenou",
+  returnFromMaternityLeave: "Návrat z mateřské/rodičovské dovolené",
 }
 
 const TYPE_LABEL_SHORT: Record<EventType, string> = {
@@ -157,13 +179,17 @@ const TYPE_LABEL_SHORT: Record<EventType, string> = {
   actualStart: "Nástup sk.",
   plannedEnd: "Odchod pl.",
   actualEnd: "Odchod sk.",
+  maternityLeave: "Odchod mat.",
+  returnFromMaternityLeave: "Návrat mat.",
 }
 
 const TYPE_LABEL_ULTRA_SHORT: Record<EventType, string> = {
-  plannedStart: "N",
-  actualStart: "N",
-  plannedEnd: "O",
-  actualEnd: "O",
+  plannedStart: "NP",
+  actualStart: "NS",
+  plannedEnd: "OP",
+  actualEnd: "OS",
+  maternityLeave: "OM",
+  returnFromMaternityLeave: "NM",
 }
 
 const WORK_START_HOUR = 8
@@ -238,6 +264,8 @@ const typeOrderMonth: Record<EventType, number> = {
   actualStart: 2,
   plannedEnd: 3,
   actualEnd: 4,
+  maternityLeave: 5,
+  returnFromMaternityLeave: 6,
 }
 
 const isStartType = (t: EventType) =>
@@ -288,12 +316,46 @@ const mapOffInitial = (e: Partial<OffRow>): Partial<OffFormValues> => ({
   notes: toUndef(e.notes),
 })
 
+function buildChangeEvents(rows: ChangeRow[]): CalendarEvent[] {
+  return rows.flatMap((c) => {
+    if (
+      c.type !== "MATERNITY_LEAVE" &&
+      c.type !== "RETURN_FROM_MATERNITY_LEAVE"
+    )
+      return []
+    if (c.status === "CANCELLED") return []
+
+    const full =
+      `${c.titleBefore ?? ""} ${c.name} ${c.surname} ${c.titleAfter ?? ""}`
+        .replace(/\s+/g, " ")
+        .trim()
+    const d = new Date(c.effectiveDate)
+
+    return [
+      {
+        id: `change-${c.id}`,
+        numericId: c.id,
+        title: full,
+        start: d,
+        end: d,
+        type:
+          c.type === "MATERNITY_LEAVE"
+            ? ("maternityLeave" as const)
+            : ("returnFromMaternityLeave" as const),
+        entity: "change" as const,
+      },
+    ]
+  })
+}
+
 function countTypes(items: CalendarEvent[] | undefined) {
   const counts: Record<EventType, number> = {
     plannedStart: 0,
     actualStart: 0,
     plannedEnd: 0,
     actualEnd: 0,
+    maternityLeave: 0,
+    returnFromMaternityLeave: 0,
   }
   ;(items ?? []).forEach((e) => {
     counts[e.type]++
@@ -422,7 +484,11 @@ function isGradient(bg: string) {
 }
 
 function buildEventBg(event: CalendarEvent) {
-  if (event.entity === "onb" || event.entity === "off")
+  if (
+    event.entity === "onb" ||
+    event.entity === "off" ||
+    event.entity === "change"
+  )
     return COLORS[event.type]
 
   const counts = countTypes(event.clusterItems)
@@ -559,6 +625,14 @@ export default function DashboardPage(): JSX.Element {
   const [openNewOnbActual, setOpenNewOnbActual] = useState(false)
   const [openNewOffPlanned, setOpenNewOffPlanned] = useState(false)
   const [openNewOffActual, setOpenNewOffActual] = useState(false)
+  const [openNewChangeMaternity, setOpenNewChangeMaternity] = useState(false)
+  const [openNewChangeReturn, setOpenNewChangeReturn] = useState(false)
+
+  const [openEditChange, setOpenEditChange] = useState(false)
+  const [editChangeRow, setEditChangeRow] = useState<Record<
+    string,
+    unknown
+  > | null>(null)
 
   const [openEdit, setOpenEdit] = useState(false)
   const [editType, setEditType] = useState<"onb" | "off">("onb")
@@ -611,13 +685,16 @@ export default function DashboardPage(): JSX.Element {
     ;(async () => {
       setLoading(true)
       try {
-        const [onbRes, offRes] = await Promise.all([
+        const [onbRes, offRes, changesRes] = await Promise.all([
           fetch("/api/nastupy", { cache: "no-store" }),
           fetch("/api/odchody", { cache: "no-store" }),
+          fetch("/api/zmeny", { cache: "no-store" }),
         ])
 
         const onbJson: { status: string; data?: OnbRow[] } = await onbRes.json()
         const offJson: { status: string; data?: OffRow[] } = await offRes.json()
+        const changesJson: { status: string; data?: ChangeRow[] } =
+          await changesRes.json()
 
         const onbEvents: CalendarEvent[] = (
           onbJson.data ?? []
@@ -704,7 +781,9 @@ export default function DashboardPage(): JSX.Element {
           return out
         })
 
-        setEvents([...onbEvents, ...offEvents])
+        const changeEvents = buildChangeEvents(changesJson.data ?? [])
+
+        setEvents([...onbEvents, ...offEvents, ...changeEvents])
       } catch (e) {
         console.error("Chyba při načítání přehledu:", e)
       } finally {
@@ -718,11 +797,23 @@ export default function DashboardPage(): JSX.Element {
     if (
       openNewOnbPlanned ||
       openNewOnbActual ||
-      (openEdit && editType === "onb")
+      (openEdit && editType === "onb") ||
+      openNewChangeMaternity ||
+      openNewChangeReturn ||
+      openEditChange
     ) {
       void loadPositions()
     }
-  }, [openNewOnbPlanned, openNewOnbActual, openEdit, editType, loadPositions])
+  }, [
+    openNewOnbPlanned,
+    openNewOnbActual,
+    openEdit,
+    editType,
+    openNewChangeMaternity,
+    openNewChangeReturn,
+    openEditChange,
+    loadPositions,
+  ])
 
   useEffect(() => {
     const onPointerDown = (ev: PointerEvent) => {
@@ -789,6 +880,9 @@ export default function DashboardPage(): JSX.Element {
         const counts = countTypes(ordered)
         const startItems = ordered.filter((e) => isStartType(e.type))
         const endItems = ordered.filter((e) => isEndType(e.type))
+        const changeItems = ordered.filter((e) => e.entity === "change")
+
+        out.push(...changeItems)
 
         if (startItems.length) {
           const sample = startItems[0]!
@@ -822,23 +916,23 @@ export default function DashboardPage(): JSX.Element {
       }
 
       const pushTypeGroupsDesktop = (ordered: CalendarEvent[], dk: string) => {
+        const changeItems = ordered.filter((e) => e.entity === "change")
+        const coreOrdered = ordered.filter((e) => e.entity !== "change")
+
         const byType: Record<EventType, CalendarEvent[]> = {
           plannedStart: [],
           actualStart: [],
           plannedEnd: [],
           actualEnd: [],
+          maternityLeave: [],
+          returnFromMaternityLeave: [],
         }
-        ordered.forEach((e) => byType[e.type].push(e))
+        coreOrdered.forEach((e) => byType[e.type].push(e))
 
-        const itemsOut: CalendarEvent[] = []
+        const itemsOut: CalendarEvent[] = [...changeItems]
 
         ;(
-          [
-            "plannedStart",
-            "actualStart",
-            "plannedEnd",
-            "actualEnd",
-          ] as EventType[]
+          ["plannedStart", "actualStart", "plannedEnd", "actualEnd"] as const
         ).forEach((t) => {
           const items = byType[t]
           if (items.length >= 2) {
@@ -1106,7 +1200,15 @@ export default function DashboardPage(): JSX.Element {
   )
 
   const openCreate = useCallback(
-    (target: "onb-planned" | "onb-actual" | "off-planned" | "off-actual") => {
+    (
+      target:
+        | "onb-planned"
+        | "onb-actual"
+        | "off-planned"
+        | "off-actual"
+        | "change-maternity"
+        | "change-return"
+    ) => {
       if (!slotDate) return
       setPlanOpen(false)
       setTimeout(() => {
@@ -1122,6 +1224,12 @@ export default function DashboardPage(): JSX.Element {
             break
           case "off-actual":
             setOpenNewOffActual(true)
+            break
+          case "change-maternity":
+            setOpenNewChangeMaternity(true)
+            break
+          case "change-return":
+            setOpenNewChangeReturn(true)
             break
         }
       }, 100)
@@ -1150,6 +1258,20 @@ export default function DashboardPage(): JSX.Element {
       return null
     }
   }, [])
+
+  const fetchChange = useCallback(
+    async (id: number): Promise<Record<string, unknown> | null> => {
+      try {
+        const res = await fetch(`/api/zmeny/${id}`, { cache: "no-store" })
+        if (!res.ok) return null
+        const j = await res.json()
+        return j?.data ?? null
+      } catch {
+        return null
+      }
+    },
+    []
+  )
 
   const getEventTooltip = useCallback((event: CalendarEvent) => {
     if (event.entity === "cluster" || event.entity === "group") {
@@ -1259,20 +1381,35 @@ export default function DashboardPage(): JSX.Element {
           setEditInitial(d)
           setOpenEdit(true)
         }
+      } else if (ev.entity === "change") {
+        const d = await fetchChange(ev.numericId)
+        if (!d) {
+          toast({
+            title: "Chyba",
+            description: "Nepodařilo se načíst záznam.",
+            variant: "destructive",
+          })
+          return
+        }
+        setEditChangeRow(d)
+        setOpenEditChange(true)
       }
     },
-    [bigView, fetchOnb, fetchOff, toast, isReadonly]
+    [bigView, fetchOnb, fetchOff, fetchChange, toast, isReadonly]
   )
 
   const reloadAll = useCallback(async () => {
     setLoading(true)
     try {
-      const [onbRes, offRes] = await Promise.all([
+      const [onbRes, offRes, changesRes] = await Promise.all([
         fetch("/api/nastupy", { cache: "no-store" }),
         fetch("/api/odchody", { cache: "no-store" }),
+        fetch("/api/zmeny", { cache: "no-store" }),
       ])
       const onbJson: { status: string; data?: OnbRow[] } = await onbRes.json()
       const offJson: { status: string; data?: OffRow[] } = await offRes.json()
+      const changesJson: { status: string; data?: ChangeRow[] } =
+        await changesRes.json()
 
       const onbEvents: CalendarEvent[] = (
         onbJson.data ?? []
@@ -1356,7 +1493,9 @@ export default function DashboardPage(): JSX.Element {
         return out
       })
 
-      setEvents([...onbEvents, ...offEvents])
+      const changeEvents = buildChangeEvents(changesJson.data ?? [])
+
+      setEvents([...onbEvents, ...offEvents, ...changeEvents])
     } finally {
       setLoading(false)
     }
@@ -1619,6 +1758,14 @@ export default function DashboardPage(): JSX.Element {
           <Legend color={COLORS.actualStart} label="Skutečný nástup" />
           <Legend color={COLORS.plannedEnd} label="Plánovaný odchod" />
           <Legend color={COLORS.actualEnd} label="Skutečný odchod" />
+          <Legend
+            color={COLORS.maternityLeave}
+            label="Odchod na mateřskou/rodičovskou dovolenou"
+          />
+          <Legend
+            color={COLORS.returnFromMaternityLeave}
+            label="Návrat z mateřské/rodičovské dovolené"
+          />
         </div>
       </aside>
 
@@ -2078,6 +2225,24 @@ export default function DashboardPage(): JSX.Element {
               >
                 {tier === "mobile" ? "Sk. odchod" : "Skutečný odchod"}
               </button>
+              <button
+                className={`rounded-lg ${tier === "mobile" ? "px-2 py-1.5 text-xs" : "px-3 py-2 text-sm"} text-white`}
+                style={{ background: COLORS.maternityLeave }}
+                onClick={() => openCreate("change-maternity")}
+              >
+                {tier === "mobile"
+                  ? "Odchod mat."
+                  : "Odchod na mateřskou/rodičovskou dovolenou"}
+              </button>
+              <button
+                className={`rounded-lg ${tier === "mobile" ? "px-2 py-1.5 text-xs" : "px-3 py-2 text-sm"} text-white`}
+                style={{ background: COLORS.returnFromMaternityLeave }}
+                onClick={() => openCreate("change-return")}
+              >
+                {tier === "mobile"
+                  ? "Návrat mat."
+                  : "Návrat z mateřské/rodičovské dovolené"}
+              </button>
             </div>
             <div className="mt-4 flex justify-end">
               <button
@@ -2249,6 +2414,156 @@ export default function DashboardPage(): JSX.Element {
                 await reloadAll()
               }}
             />
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={openNewChangeMaternity}
+        onOpenChange={setOpenNewChangeMaternity}
+      >
+        <DialogContent
+          className={`z-[300] flex max-h-[90vh] ${tier === "mobile" ? "max-w-[95vw]" : "max-w-5xl"} flex-col gap-0 overflow-hidden p-0`}
+          onInteractOutside={(event) => event.preventDefault()}
+        >
+          <DialogTitle
+            className={`shrink-0 border-b ${tier === "mobile" ? "px-4 py-3 text-base" : "px-6 py-4"}`}
+          >
+            Nový odchod na mateřskou/rodičovskou dovolenou
+          </DialogTitle>
+          <DialogDescription asChild>
+            <span className="sr-only">
+              Formulář pro vytvoření zaměstnanecké změny – odchod na
+              mateřskou/rodičovskou dovolenou.
+            </span>
+          </DialogDescription>
+          <div
+            className={`touch-scroll min-h-0 flex-1 overflow-y-auto ${tier === "mobile" ? "p-4" : "p-6"}`}
+            data-lenis-prevent=""
+            onWheelCapture={(event) => event.stopPropagation()}
+          >
+            {loadingPositions ? (
+              <div className="flex items-center justify-center py-8">
+                <div className="size-8 animate-spin rounded-full border-b-2 border-current" />
+                <span className="ml-2 text-muted-foreground">
+                  Načítám pozice...
+                </span>
+              </div>
+            ) : (
+              <EmployeeChangeForm
+                key={`new-change-maternity-${toISO(slotDate) || "no-date"}`}
+                positions={positions}
+                mode="create"
+                initial={{
+                  type: "MATERNITY_LEAVE",
+                  effectiveDate: toISO(slotDate) || undefined,
+                }}
+                onSuccess={async () => {
+                  setOpenNewChangeMaternity(false)
+                  await reloadAll()
+                }}
+              />
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={openNewChangeReturn} onOpenChange={setOpenNewChangeReturn}>
+        <DialogContent
+          className={`z-[300] flex max-h-[90vh] ${tier === "mobile" ? "max-w-[95vw]" : "max-w-5xl"} flex-col gap-0 overflow-hidden p-0`}
+          onInteractOutside={(event) => event.preventDefault()}
+        >
+          <DialogTitle
+            className={`shrink-0 border-b ${tier === "mobile" ? "px-4 py-3 text-base" : "px-6 py-4"}`}
+          >
+            Nový návrat z mateřské/rodičovské dovolené
+          </DialogTitle>
+          <DialogDescription asChild>
+            <span className="sr-only">
+              Formulář pro vytvoření zaměstnanecké změny – návrat z
+              mateřské/rodičovské dovolené.
+            </span>
+          </DialogDescription>
+          <div
+            className={`touch-scroll min-h-0 flex-1 overflow-y-auto ${tier === "mobile" ? "p-4" : "p-6"}`}
+            data-lenis-prevent=""
+            onWheelCapture={(event) => event.stopPropagation()}
+          >
+            {loadingPositions ? (
+              <div className="flex items-center justify-center py-8">
+                <div className="size-8 animate-spin rounded-full border-b-2 border-current" />
+                <span className="ml-2 text-muted-foreground">
+                  Načítám pozice...
+                </span>
+              </div>
+            ) : (
+              <EmployeeChangeForm
+                key={`new-change-return-${toISO(slotDate) || "no-date"}`}
+                positions={positions}
+                mode="create"
+                initial={{
+                  type: "RETURN_FROM_MATERNITY_LEAVE",
+                  effectiveDate: toISO(slotDate) || undefined,
+                }}
+                onSuccess={async () => {
+                  setOpenNewChangeReturn(false)
+                  await reloadAll()
+                }}
+              />
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={openEditChange}
+        onOpenChange={(open) => {
+          setOpenEditChange(open)
+          if (!open) setEditChangeRow(null)
+        }}
+      >
+        <DialogContent
+          className={`z-[300] flex max-h-[90vh] ${tier === "mobile" ? "max-w-[95vw]" : "max-w-5xl"} flex-col gap-0 overflow-hidden p-0`}
+          onInteractOutside={(event) => event.preventDefault()}
+        >
+          <DialogTitle
+            className={`shrink-0 border-b ${tier === "mobile" ? "px-4 py-3 text-base" : "px-6 py-4"}`}
+          >
+            Upravit zaměstnaneckou změnu
+          </DialogTitle>
+          <DialogDescription asChild>
+            <span className="sr-only">
+              Formulář pro úpravu zaměstnanecké změny.
+            </span>
+          </DialogDescription>
+          <div
+            className={`touch-scroll min-h-0 flex-1 overflow-y-auto ${tier === "mobile" ? "p-4" : "p-6"}`}
+            data-lenis-prevent=""
+            onWheelCapture={(event) => event.stopPropagation()}
+          >
+            {loadingPositions ? (
+              <div className="flex items-center justify-center py-8">
+                <div className="size-8 animate-spin rounded-full border-b-2 border-current" />
+                <span className="ml-2 text-muted-foreground">
+                  Načítám pozice...
+                </span>
+              </div>
+            ) : (
+              editChangeRow && (
+                <EmployeeChangeForm
+                  key={`edit-change-${editChangeRow.id}`}
+                  positions={positions}
+                  id={editChangeRow.id as number}
+                  mode="edit"
+                  initial={editChangeRow}
+                  onSuccess={async () => {
+                    setOpenEditChange(false)
+                    setEditChangeRow(null)
+                    await reloadAll()
+                  }}
+                />
+              )
+            )}
           </div>
         </DialogContent>
       </Dialog>

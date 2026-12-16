@@ -13,6 +13,7 @@ export type ExitChecklistRowKey =
   | "phoneCosts"
   | "itEquipment"
   | "espis"
+  | "espisRokos"
   | "lawInfo"
   | "fineBlocks"
 
@@ -77,6 +78,11 @@ export interface HandoverAgendaData {
 
   option1?: boolean
   option1Note?: string
+  option1b?: boolean
+  option1bTarget?: string
+  option1bTargetPositionNum?: string
+  option1bTargetDepartment?: string
+  option1bTargetUnitName?: string
   option2?: boolean
   option2Target?: string
   option2TargetPositionNum?: string
@@ -132,6 +138,7 @@ export interface ExitChecklistHrEditMarker {
 export interface ExitChecklistData {
   id?: number
   offboardingId: number
+  legacyShape?: boolean
   publicToken?: string | null
   conflictOfInterest?: boolean | null
   employeeName: string
@@ -176,6 +183,7 @@ export interface ExitChecklistData {
   sectionCResponsible?: ExitChecklistResponsiblePerson | null
   kitt6OptionContact?: ExitChecklistResponsiblePerson | null
   spisovkaContacts?: ExitChecklistResponsiblePerson[] | null
+  dismissedSignatoryDefaults?: string[]
 }
 
 export interface ExitChecklistSignatureRecipient {

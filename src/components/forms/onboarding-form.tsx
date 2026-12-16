@@ -80,6 +80,7 @@ export type ProbationExtension = {
 
 export type FormValues = {
   hasCustomDates?: boolean
+  isOfficial?: boolean
   titleBefore?: string
   name: string
   surname: string
@@ -738,6 +739,7 @@ export function OnboardingFormUnified({
 
     const base: FormValues = {
       hasCustomDates: inferredManualFlag,
+      isOfficial: true,
       titleBefore: "",
       name: "",
       surname: "",
@@ -1451,6 +1453,7 @@ export function OnboardingFormUnified({
 
       const payload: OnboardingPayload = {
         hasCustomDates: effectiveHasCustomDates,
+        isOfficial: values.isOfficial ?? true,
         titleBefore: nullIfEmpty(values.titleBefore),
         titleAfter: nullIfEmpty(values.titleAfter),
         name: values.name,
@@ -1822,6 +1825,21 @@ export function OnboardingFormUnified({
                     </FormItem>
                   )}
                 />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="isOfficial"
+                  checked={form.watch("isOfficial") ?? true}
+                  onCheckedChange={(v) =>
+                    form.setValue("isOfficial", Boolean(v), {
+                      shouldDirty: true,
+                    })
+                  }
+                />
+                <label htmlFor="isOfficial" className="text-sm">
+                  Úředník (dle zák. č. 312/2002 Sb.)
+                </label>
               </div>
             </CardContent>
           </Card>

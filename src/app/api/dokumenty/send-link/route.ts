@@ -11,6 +11,10 @@ import {
 } from "@/lib/email"
 import { buildEmployeeMeta } from "@/lib/employee-meta"
 import { logEmploymentDocumentEvent } from "@/lib/employment-document-events"
+import {
+  buildMedicalExamRequestFilenameStem,
+  buildMedicalExamRequestPdf,
+} from "@/lib/medical-exam-request-pdf"
 import { recomputeOnboardingReadiness } from "@/lib/onboarding-readiness"
 import { canManageEmploymentDocuments } from "@/lib/rbac"
 import { absoluteUrl } from "@/lib/url"
@@ -98,12 +102,8 @@ export async function POST(req: NextRequest) {
       medicalExamVariant: true,
       medicalExamAppointmentAt: true,
       medicalExamSelfArranged: true,
+      medicalExamSignedAt: true,
       documentsReadinessStatus: true,
-      documents: {
-        where: { type: "PERSONAL_QUESTIONNAIRE" },
-        select: { completedAt: true },
-        take: 1,
-      },
     },
   })
 
@@ -205,16 +205,6 @@ export async function POST(req: NextRequest) {
     | undefined
 
   if (includeMedicalExam) {
-    if (!onboarding.documents[0]?.completedAt) {
-      return NextResponse.json(
-        {
-          message:
-            "Žádost o pracovnělékařskou prohlídku lze přiložit až po vyplnění osobního dotazníku zaměstnancem.",
-        },
-        { status: 400 }
-      )
-    }
-
     if (
       !onboarding.medicalExamJobTitle ||
       !onboarding.medicalExamJobDescription ||
@@ -244,19 +234,22 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const signedFile = await prisma.medicalExamSignedFile.findFirst({
-      where: { onboardingId },
-      orderBy: { uploadedAt: "desc" },
-      select: { fileName: true, fileData: true },
-    })
-
-    if (!signedFile) {
+    if (!onboarding.medicalExamSignedAt) {
       return NextResponse.json(
         {
           message:
-            "Nejdřív nahrajte podepsanou a orazítkovanou žádost o pracovnělékařskou prohlídku.",
+            "Nejdřív žádost elektronicky podepište v záložce „Lékařská prohlídka“ tlačítkem „Podpis“.",
         },
         { status: 400 }
+      )
+    }
+
+    const builtRequest = await buildMedicalExamRequestPdf(onboardingId)
+
+    if (!builtRequest) {
+      return NextResponse.json(
+        { message: "Žádost se nepodařilo vygenerovat." },
+        { status: 500 }
       )
     }
 
@@ -265,8 +258,8 @@ export async function POST(req: NextRequest) {
       appointmentAt: onboarding.medicalExamAppointmentAt?.toISOString() ?? null,
       selfArranged: onboarding.medicalExamSelfArranged,
       attachment: {
-        filename: signedFile.fileName,
-        content: Buffer.from(signedFile.fileData),
+        filename: `${buildMedicalExamRequestFilenameStem(builtRequest.employeeName)}.pdf`,
+        content: builtRequest.buffer,
       },
     }
   }

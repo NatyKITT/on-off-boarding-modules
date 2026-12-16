@@ -51,13 +51,19 @@ import {
   EmployeeCombobox,
   type EmployeeItem,
 } from "@/components/common/employee-combobox"
+import type { ManagerNotifyPrompt } from "@/components/common/manager-notify-dialog"
 import {
   buildPersonFullName,
   PersonLookupCombobox,
 } from "@/components/common/person-lookup-combobox"
 import { PositionCombobox } from "@/components/common/position-combobox"
 
-type ChangeType = "POSITION" | "NAME" | "NAME_AND_POSITION" | "MATERNITY_LEAVE"
+type ChangeType =
+  | "POSITION"
+  | "NAME"
+  | "NAME_AND_POSITION"
+  | "MATERNITY_LEAVE"
+  | "RETURN_FROM_MATERNITY_LEAVE"
 
 type LinkedMatch = {
   id: number
@@ -74,7 +80,10 @@ type Props = {
   id?: number
   mode?: "create" | "edit"
   initial?: Record<string, unknown> | null
-  onSuccess?: (changeId?: number) => void | Promise<void>
+  onSuccess?: (
+    changeId?: number,
+    managerNotifyPrompt?: ManagerNotifyPrompt
+  ) => void | Promise<void>
   onDirtyChange?: (dirty: boolean) => void
 }
 
@@ -134,7 +143,8 @@ function isChangeType(value: unknown): value is ChangeType {
     value === "POSITION" ||
     value === "NAME" ||
     value === "NAME_AND_POSITION" ||
-    value === "MATERNITY_LEAVE"
+    value === "MATERNITY_LEAVE" ||
+    value === "RETURN_FROM_MATERNITY_LEAVE"
   )
 }
 
@@ -151,6 +161,7 @@ function toInitialString(
 
 function getChangeType(values: FormValues): ChangeType {
   if (values.maternityLeave) return "MATERNITY_LEAVE"
+  if (values.returnFromMaternityLeave) return "RETURN_FROM_MATERNITY_LEAVE"
   if (values.changeName && values.changePosition) return "NAME_AND_POSITION"
   if (values.changeName) return "NAME"
 
@@ -179,6 +190,7 @@ function getDefaultValues(
     changePosition:
       initialType === "POSITION" || initialType === "NAME_AND_POSITION",
     maternityLeave: initialType === "MATERNITY_LEAVE",
+    returnFromMaternityLeave: initialType === "RETURN_FROM_MATERNITY_LEAVE",
     effectiveDate: effectiveDate ? effectiveDate.slice(0, 10) : todayString(),
     manualEmployee: isEdit || Boolean(initial?.manualEmployee),
 
@@ -223,6 +235,7 @@ const schema = z
     changeName: z.boolean().default(true),
     changePosition: z.boolean().default(false),
     maternityLeave: z.boolean().default(false),
+    returnFromMaternityLeave: z.boolean().default(false),
     effectiveDate: z.string().min(1, "Datum účinnosti je povinné."),
     manualEmployee: z.boolean().default(false),
 
@@ -264,7 +277,8 @@ const schema = z
     if (
       !values.changeName &&
       !values.changePosition &&
-      !values.maternityLeave
+      !values.maternityLeave &&
+      !values.returnFromMaternityLeave
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -273,7 +287,7 @@ const schema = z
       })
     }
 
-    if (values.maternityLeave) return
+    if (values.maternityLeave || values.returnFromMaternityLeave) return
 
     if (values.changeName) {
       const hasSome =
@@ -440,6 +454,11 @@ export function EmployeeChangeForm({
   const maternityLeave = useWatch({
     control: form.control,
     name: "maternityLeave",
+  })
+
+  const returnFromMaternityLeave = useWatch({
+    control: form.control,
+    name: "returnFromMaternityLeave",
   })
 
   const changeAreaError = (
@@ -748,9 +767,12 @@ export function EmployeeChangeForm({
     supervisorManuallyChanged,
   ])
 
-  async function finishSuccessfully(changeId?: number) {
+  async function finishSuccessfully(
+    changeId?: number,
+    managerNotifyPrompt?: ManagerNotifyPrompt
+  ) {
     form.reset(form.getValues())
-    await onSuccess?.(changeId)
+    await onSuccess?.(changeId, managerNotifyPrompt)
   }
 
   async function handleAcknowledgeLinkedRecords() {
@@ -853,13 +875,14 @@ export function EmployeeChangeForm({
       }
 
       const savedId = Number(json?.data?.id ?? id)
+      const managerNotifyPrompt = json?.managerNotifyPrompt ?? undefined
 
       if (!Number.isFinite(savedId)) {
-        await finishSuccessfully(undefined)
+        await finishSuccessfully(undefined, managerNotifyPrompt)
         return
       }
 
-      await finishSuccessfully(savedId)
+      await finishSuccessfully(savedId, managerNotifyPrompt)
     } catch (error) {
       setErrorModal({
         open: true,
@@ -889,7 +912,7 @@ export function EmployeeChangeForm({
             </CardHeader>
 
             <CardContent className="space-y-5">
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
                 <FormField
                   name="changeName"
                   control={form.control}
@@ -906,6 +929,11 @@ export function EmployeeChangeForm({
                                 form.setValue("maternityLeave", false, {
                                   shouldDirty: true,
                                 })
+                                form.setValue(
+                                  "returnFromMaternityLeave",
+                                  false,
+                                  { shouldDirty: true }
+                                )
                               }
                               void form.trigger()
                             }}
@@ -938,6 +966,11 @@ export function EmployeeChangeForm({
                                 form.setValue("maternityLeave", false, {
                                   shouldDirty: true,
                                 })
+                                form.setValue(
+                                  "returnFromMaternityLeave",
+                                  false,
+                                  { shouldDirty: true }
+                                )
                               }
                               void form.trigger()
                             }}
@@ -973,16 +1006,64 @@ export function EmployeeChangeForm({
                                 form.setValue("changePosition", false, {
                                   shouldDirty: true,
                                 })
+                                form.setValue(
+                                  "returnFromMaternityLeave",
+                                  false,
+                                  { shouldDirty: true }
+                                )
                               }
                               void form.trigger()
                             }}
                           />
                         </FormControl>
                         <div className="space-y-1">
-                          <FormLabel>Odchod na mateřskou dovolenou</FormLabel>
+                          <FormLabel>
+                            Odchod na mateřskou/rodičovskou dovolenou
+                          </FormLabel>
                           <FormDescription>
                             Samostatná změna bez staré/nové hodnoty – jen
                             zaměstnanec a datum odchodu.
+                          </FormDescription>
+                        </div>
+                      </div>
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  name="returnFromMaternityLeave"
+                  control={form.control}
+                  render={({ field }) => (
+                    <FormItem className="rounded-lg border p-4">
+                      <div className="flex items-start gap-3">
+                        <FormControl>
+                          <Checkbox
+                            checked={field.value}
+                            onCheckedChange={(value) => {
+                              const checked = Boolean(value)
+                              field.onChange(checked)
+                              if (checked) {
+                                form.setValue("changeName", false, {
+                                  shouldDirty: true,
+                                })
+                                form.setValue("changePosition", false, {
+                                  shouldDirty: true,
+                                })
+                                form.setValue("maternityLeave", false, {
+                                  shouldDirty: true,
+                                })
+                              }
+                              void form.trigger()
+                            }}
+                          />
+                        </FormControl>
+                        <div className="space-y-1">
+                          <FormLabel>
+                            Návrat z mateřské/rodičovské dovolené
+                          </FormLabel>
+                          <FormDescription>
+                            Samostatná změna bez staré/nové hodnoty – jen
+                            zaměstnanec a datum návratu.
                           </FormDescription>
                         </div>
                       </div>
@@ -999,8 +1080,10 @@ export function EmployeeChangeForm({
                     <FormItem>
                       <FormLabel>
                         {maternityLeave
-                          ? "Datum odchodu na mateřskou dovolenou *"
-                          : "Datum účinnosti *"}
+                          ? "Datum odchodu na mateřskou/rodičovskou dovolenou *"
+                          : returnFromMaternityLeave
+                            ? "Datum návratu z mateřské/rodičovské dovolené *"
+                            : "Datum účinnosti *"}
                       </FormLabel>
                       <FormControl>
                         <Input type="date" {...field} className={focusRing} />

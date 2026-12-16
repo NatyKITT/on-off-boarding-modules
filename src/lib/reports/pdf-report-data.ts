@@ -320,6 +320,7 @@ export async function getChangeReportRows(
         record.titleAfter,
       ]),
       personalNumber: record.personalNumber,
+      type: record.type,
       changeTypeLabel: getEmployeeChangeDetailLabel(record),
       effectiveDate: isoOrNull(record.effectiveDate),
       oldValues,

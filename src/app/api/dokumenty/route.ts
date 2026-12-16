@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 
 import { prisma } from "@/lib/db"
+import { detectIdentityMismatch } from "@/lib/employment-document-identity-check"
 import { canReadEmploymentDocuments } from "@/lib/rbac"
 
 export async function GET(req: NextRequest) {
@@ -48,40 +49,42 @@ export async function GET(req: NextRequest) {
       sentBy: true,
       lastEditedBy: true,
       lastEditedAt: true,
+      data: true,
     },
     orderBy: { createdAt: "desc" },
   })
 
-  const filledEvents = await prisma.employmentDocumentEvent.findMany({
-    where: {
-      documentId: { in: documents.map((document) => document.id) },
-      action: "FILLED",
+  const onboarding = await prisma.employeeOnboarding.findUnique({
+    where: { id: onboardingId },
+    select: {
+      titleBefore: true,
+      name: true,
+      surname: true,
+      titleAfter: true,
+      email: true,
     },
-    orderBy: { createdAt: "desc" },
-    select: { documentId: true, meta: true },
   })
 
-  const identityMismatchByDocumentId = new Map<number, unknown>()
+  const docsWithUrl = documents.map((document) => {
+    const { data, ...rest } = document
 
-  for (const event of filledEvents) {
-    if (identityMismatchByDocumentId.has(event.documentId)) continue
+    const identityMismatches =
+      onboarding && data && typeof data === "object"
+        ? detectIdentityMismatch(
+            document.type,
+            data as Record<string, unknown>,
+            onboarding
+          )
+        : []
 
-    const meta = event.meta as { identityMismatches?: unknown } | null
-    if (meta?.identityMismatches) {
-      identityMismatchByDocumentId.set(
-        event.documentId,
-        meta.identityMismatches
-      )
+    return {
+      ...rest,
+      publicUrl: document.accessHash
+        ? `${baseUrl}/dokumenty/${document.accessHash}`
+        : null,
+      identityMismatches: identityMismatches.length ? identityMismatches : null,
     }
-  }
-
-  const docsWithUrl = documents.map((document) => ({
-    ...document,
-    publicUrl: document.accessHash
-      ? `${baseUrl}/dokumenty/${document.accessHash}`
-      : null,
-    identityMismatches: identityMismatchByDocumentId.get(document.id) ?? null,
-  }))
+  })
 
   return NextResponse.json({ documents: docsWithUrl })
 }

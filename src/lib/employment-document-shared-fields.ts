@@ -18,6 +18,11 @@ export const SHARED_IDENTITY_FIELDS = [
   "permanentHouseNumber",
   "permanentCity",
   "permanentPostcode",
+  "useDifferentMailingAddress",
+  "correspondenceStreet",
+  "correspondenceHouseNumber",
+  "correspondenceCity",
+  "correspondencePostcode",
 ] as const
 
 export type SharedIdentityField = (typeof SHARED_IDENTITY_FIELDS)[number]
@@ -72,6 +77,16 @@ const PREFILL_DISPLAY_GROUPS: {
       "permanentHouseNumber",
       "permanentCity",
       "permanentPostcode",
+    ],
+  },
+  {
+    label: "doručovací adresu",
+    fields: [
+      "useDifferentMailingAddress",
+      "correspondenceStreet",
+      "correspondenceHouseNumber",
+      "correspondenceCity",
+      "correspondencePostcode",
     ],
   },
 ]

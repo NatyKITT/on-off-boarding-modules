@@ -222,7 +222,7 @@ export async function PATCH(
         pdfBuffer: hrPdfBuffer,
         pdfFilename: hrPdfBuffer ? `${employeeName}-${typeText}.pdf` : null,
         onboardingLink: document.onboarding
-          ? `${getAppBaseUrlFromRequest(req)}/nastupy/${document.onboarding.id}`
+          ? `${getAppBaseUrlFromRequest(req)}/nastupy?highlight=${document.onboarding.id}`
           : null,
       })
 

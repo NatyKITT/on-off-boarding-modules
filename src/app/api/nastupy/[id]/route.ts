@@ -112,6 +112,7 @@ const updateSchema = z.object({
   hasCustomDates: z.boolean().optional(),
   probationExtensions: z.array(probationExtensionSchema).optional(),
   probationExtensionSummary: z.union([z.string(), z.null()]).optional(),
+  isOfficial: z.boolean().optional(),
 
   supervisorManualOverride: z.boolean().optional(),
   supervisorName: z.union([z.string(), z.null()]).optional(),

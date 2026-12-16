@@ -2,7 +2,10 @@ import { NextResponse, type NextRequest } from "next/server"
 import { auth } from "@/auth"
 
 import { prisma } from "@/lib/db"
-import { buildMedicalExamRequestPdf } from "@/lib/medical-exam-request-pdf"
+import {
+  buildMedicalExamRequestFilenameStem,
+  buildMedicalExamRequestPdf,
+} from "@/lib/medical-exam-request-pdf"
 import { canManageEmploymentDocuments } from "@/lib/rbac"
 
 export const runtime = "nodejs"
@@ -44,9 +47,12 @@ export async function POST(
       medicalExamJobDescription: true,
       medicalExamWorkCategory: true,
       medicalExamVariant: true,
+      medicalExamBirthDate: true,
+      medicalExamAddress: true,
+      medicalExamSignedAt: true,
       documents: {
         where: { type: "PERSONAL_QUESTIONNAIRE" },
-        select: { completedAt: true },
+        select: { completedAt: true, data: true },
         take: 1,
       },
     },
@@ -59,11 +65,25 @@ export async function POST(
     )
   }
 
-  if (!onboarding.documents[0]?.completedAt) {
+  const questionnaireData =
+    (onboarding.documents[0]?.data as Record<string, unknown> | null) ?? {}
+  const hasQuestionnaireBirthDate =
+    typeof questionnaireData.birthDate === "string" &&
+    questionnaireData.birthDate.trim().length > 0
+  const hasQuestionnaireAddress =
+    typeof questionnaireData.permanentStreet === "string" &&
+    questionnaireData.permanentStreet.trim().length > 0
+
+  const hasBirthDate =
+    hasQuestionnaireBirthDate || Boolean(onboarding.medicalExamBirthDate)
+  const hasAddress =
+    hasQuestionnaireAddress || Boolean(onboarding.medicalExamAddress)
+
+  if (!hasBirthDate || !hasAddress) {
     return NextResponse.json(
       {
         message:
-          "Žádost lze vygenerovat až po vyplnění osobního dotazníku zaměstnancem.",
+          "Nejdřív doplňte datum narození a adresu trvalého pobytu (buď vyplní zaměstnanec v dotazníku, nebo je zadá personální oddělení).",
       },
       { status: 400 }
     )
@@ -78,6 +98,15 @@ export async function POST(
       {
         message:
           "Nejdřív vyplňte druh práce, kategorii práce a variantu vstupní prohlídky.",
+      },
+      { status: 400 }
+    )
+  }
+
+  if (!onboarding.medicalExamSignedAt) {
+    return NextResponse.json(
+      {
+        message: "Nejdřív žádost elektronicky podepište tlačítkem „Podpis“.",
       },
       { status: 400 }
     )
@@ -101,7 +130,7 @@ export async function POST(
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="Zadost-o-pracovnelekarskou-prohlidku-${built.employeeName.replace(/\s+/g, "-")}.pdf"`,
+      "Content-Disposition": `inline; filename="${buildMedicalExamRequestFilenameStem(built.employeeName)}.pdf"`,
       "Cache-Control": "no-store",
     },
   })

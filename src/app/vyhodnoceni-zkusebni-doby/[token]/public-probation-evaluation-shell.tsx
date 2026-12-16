@@ -7,6 +7,7 @@ import { CheckCircle, Loader2, XCircle } from "lucide-react"
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard"
 
 import { Button } from "@/components/ui/button"
+import { UnsavedChangesDialog } from "@/components/common/unsaved-changes-dialog"
 import {
   ProbationEvaluationForm,
   type ProbationEvaluationFormValues,
@@ -219,7 +220,9 @@ export function PublicProbationEvaluationShell({ token, employeeName }: Props) {
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
   const [tajemnikDirty, setTajemnikDirty] = useState(false)
-  useUnsavedChangesGuard(dirty || tajemnikDirty)
+  const { isDialogOpen, closeDialog, proceed } = useUnsavedChangesGuard(
+    dirty || tajemnikDirty
+  )
   const [showLoginSuccess, setShowLoginSuccess] = useState(loginSuccess)
   const [sendingPdf, setSendingPdf] = useState(false)
   const [pdfSentMessage, setPdfSentMessage] = useState<string | null>(null)
@@ -381,6 +384,7 @@ export function PublicProbationEvaluationShell({ token, employeeName }: Props) {
       setError(
         err instanceof Error ? err.message : "Vyhodnocení se nepodařilo uložit."
       )
+      throw err
     } finally {
       setSubmitting(false)
     }
@@ -432,6 +436,12 @@ export function PublicProbationEvaluationShell({ token, employeeName }: Props) {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function discardAndLeave() {
+    setDirty(false)
+    setTajemnikDirty(false)
+    proceed()
   }
 
   async function handleSendPdfToSelf() {
@@ -658,6 +668,12 @@ export function PublicProbationEvaluationShell({ token, employeeName }: Props) {
           </div>
         )}
       </div>
+
+      <UnsavedChangesDialog
+        open={isDialogOpen}
+        onStay={closeDialog}
+        onDiscard={discardAndLeave}
+      />
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/auth"
 
 import { prisma } from "@/lib/db"
+import { buildManagerNotifyPromptForRemoval } from "@/lib/new-record-manager-watch"
 import { canWriteEmployeeChanges } from "@/lib/rbac"
 
 export const dynamic = "force-dynamic"
@@ -44,6 +45,7 @@ export async function POST(
       name: true,
       surname: true,
       deletedAt: true,
+      appliedAt: true,
     },
   })
 
@@ -89,6 +91,15 @@ export async function POST(
     })
   })
 
+  const managerNotifyPrompt =
+    record.appliedAt === null
+      ? await buildManagerNotifyPromptForRemoval({
+          kind: "EMPLOYEE_CHANGE",
+          recordId: record.id,
+          reason: "RECORD_RESTORED",
+        })
+      : null
+
   return NextResponse.json({
     status: "success",
     message: "Záznam byl úspěšně obnoven.",
@@ -96,5 +107,6 @@ export async function POST(
       id: record.id,
       name: `${record.name} ${record.surname}`,
     },
+    managerNotifyPrompt,
   })
 }

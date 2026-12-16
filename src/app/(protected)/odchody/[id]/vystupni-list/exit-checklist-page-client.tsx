@@ -18,7 +18,10 @@ import type { ExitChecklistData } from "@/types/exit-checklist"
 
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard"
 import { formatDayCountCs, getDaysRemaining } from "@/lib/dates"
-import { getExitChecklistCompletionState } from "@/lib/exit-checklist-completion"
+import {
+  getCurrentUserExitChecklistAgenda,
+  getExitChecklistCompletionState,
+} from "@/lib/exit-checklist-completion"
 import { cn } from "@/lib/utils"
 
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -78,8 +81,15 @@ export function ExitChecklistPageClient({
   const [formSaving, setFormSaving] = useState(false)
   const saveAndLeaveRef = useRef(false)
 
+  const completion = data ? getExitChecklistCompletionState(data) : null
+  const isComplete = completion ? completion.isComplete : true
+  const agenda = data
+    ? getCurrentUserExitChecklistAgenda(data, session?.user?.email)
+    : []
+  const hasUnsignedOwnAgenda = agenda.some((entry) => !entry.signed)
+
   const { isDialogOpen, guardAction, closeDialog, proceed } =
-    useUnsavedChangesGuard(dirty)
+    useUnsavedChangesGuard(dirty || hasUnsignedOwnAgenda)
 
   useEffect(() => {
     let cancelled = false
@@ -123,6 +133,19 @@ export function ExitChecklistPageClient({
     }
   }, [offboardingId])
 
+  const refreshData = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/odchody/${offboardingId}/exit-checklist`, {
+        cache: "no-store",
+        credentials: "include",
+      })
+      const json = await res.json().catch(() => null)
+      if (res.ok && json?.data) {
+        setData(json.data as ExitChecklistData)
+      }
+    } catch {}
+  }, [offboardingId])
+
   const handleSaved = useCallback(
     (newData: ExitChecklistData) => {
       setData(newData)
@@ -150,15 +173,13 @@ export function ExitChecklistPageClient({
 
   function saveAndLeave() {
     saveAndLeaveRef.current = true
+    closeDialog()
     setSaveTrigger((t) => t + 1)
   }
 
   const backHref = "/odchody"
 
   const daysToEnd = getDaysRemaining(employmentEndDate)
-  const isComplete = data
-    ? getExitChecklistCompletionState(data).isComplete
-    : true
   const showDeadlineBanner =
     !isComplete && typeof daysToEnd === "number" && daysToEnd <= 30
 
@@ -184,11 +205,6 @@ export function ExitChecklistPageClient({
 
           {canAccessApp && (
             <div className="flex items-center gap-2">
-              {dirty && (
-                <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                  Máte neuložené změny
-                </span>
-              )}
               <Button
                 type="button"
                 size="sm"
@@ -219,6 +235,14 @@ export function ExitChecklistPageClient({
             </div>
           )}
         </div>
+
+        {!loading && dirty && (
+          <div className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+            <AlertTriangle className="size-4 shrink-0" />
+            Formulář má neuložené změny. Pokud nekliknete na tlačítko „Uložit“,
+            všechny vaše změny budou ztracené a vaše podpisy se neuloží.
+          </div>
+        )}
 
         {showDeadlineBanner && !loading && (
           <DeadlineBanner daysToEnd={daysToEnd as number} />
@@ -260,6 +284,7 @@ export function ExitChecklistPageClient({
               onSavingChange={setFormSaving}
               onSaved={handleSaved}
               externalSaveTrigger={saveTrigger}
+              onRequestDataRefresh={refreshData}
             />
           </>
         )}
@@ -269,8 +294,15 @@ export function ExitChecklistPageClient({
         open={isDialogOpen}
         onStay={closeDialog}
         onDiscard={discardAndLeave}
-        onSaveAndLeave={saveAndLeave}
+        onSaveAndLeave={dirty ? saveAndLeave : undefined}
         saving={formSaving}
+        title={dirty ? undefined : "Nedokončená agenda"}
+        description={
+          dirty
+            ? undefined
+            : "Ve výstupním listu vám ještě zbývá nevyplněná nebo nepodepsaná agenda. Opravdu chcete odejít?"
+        }
+        discardLabel={dirty ? undefined : "Odejít"}
       />
     </div>
   )

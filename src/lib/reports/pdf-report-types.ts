@@ -83,6 +83,7 @@ export type ChangeReportRow = {
   id: number
   fullName: string
   personalNumber: string | null
+  type: string
   changeTypeLabel: string
   effectiveDate: string | null
   oldValues: ChangeValues

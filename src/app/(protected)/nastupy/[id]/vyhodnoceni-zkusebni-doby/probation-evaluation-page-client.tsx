@@ -309,6 +309,7 @@ export function ProbationEvaluationPageClient({
       setError(
         err instanceof Error ? err.message : "Vyhodnocení se nepodařilo uložit."
       )
+      throw err
     } finally {
       setSaving(false)
     }

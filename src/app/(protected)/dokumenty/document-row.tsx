@@ -12,7 +12,10 @@ import {
 } from "lucide-react"
 
 import { useToast } from "@/hooks/use-toast"
-import { documentEventActionLabel } from "@/lib/employment-documents"
+import {
+  documentEventActionLabel,
+  onboardingHistoryActionLabel,
+} from "@/lib/employment-documents"
 import { exitChecklistEventActionLabel } from "@/lib/exit-checklist-event-labels"
 import { probationEvaluationEventActionLabel } from "@/lib/probation-evaluation-event-labels"
 import { cn } from "@/lib/utils"
@@ -47,6 +50,10 @@ export function getDownloadUrl(doc: DocumentSummary): string | null {
     case "onboarding_document":
       return doc.status === "completed" && doc.documentId
         ? `/api/dokumenty/internal/${doc.documentId}/pdf`
+        : null
+    case "medical_exam_request":
+      return doc.status === "completed"
+        ? `/api/nastupy/${doc.recordId}/medical-exam-request/preview-request`
         : null
     case "probation_evaluation":
       return doc.status === "completed"
@@ -93,6 +100,14 @@ export function getSendConfig(doc: DocumentSummary): {
       }
 
       return null
+    case "medical_exam_request":
+      return doc.status === "completed"
+        ? {
+            url: `/api/nastupy/${doc.recordId}/medical-exam-request/send-pdf`,
+            label: "Poslat PDF",
+            buildBody: (email) => ({ email }),
+          }
+        : null
     case "probation_evaluation":
       return doc.status === "completed"
         ? {
@@ -123,6 +138,10 @@ function getHistoryFetchUrl(doc: DocumentSummary): string | null {
     return `/api/odchody/${doc.recordId}/exit-checklist/history`
   }
 
+  if (doc.kind === "medical_exam_request") {
+    return `/api/nastupy/${doc.recordId}/history?field=medical_exam_request`
+  }
+
   if (doc.kind === "probation_evaluation") {
     return `/api/nastupy/${doc.recordId}/probation-evaluation/history`
   }
@@ -134,6 +153,7 @@ function getActionLabel(kind: DocumentSummary["kind"]) {
   if (kind === "exit_checklist") return exitChecklistEventActionLabel
   if (kind === "probation_evaluation")
     return probationEvaluationEventActionLabel
+  if (kind === "medical_exam_request") return onboardingHistoryActionLabel
   return documentEventActionLabel
 }
 

@@ -303,7 +303,7 @@ export async function POST(
               originalDeleteReason: employee.deleteReason,
               recipients: hrRecipients,
               subject: `Obnoven záznam zaměstnance - ${employee.name} ${employee.surname}`,
-              recordLink: `${getAppBaseUrlFromRequest(req)}/nastupy/${id}`,
+              recordLink: `${getAppBaseUrlFromRequest(req)}/nastupy?highlight=${id}`,
             },
             priority: 3,
             createdBy,

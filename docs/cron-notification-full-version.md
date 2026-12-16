@@ -69,33 +69,59 @@ Typicky zajišťuje:
   dotazník, nebyla ještě zaslána **žádost o pracovnělékařskou
   prohlídku** (`medicalExamRequestSentAt` je `null`) – logika v
   `@/lib/employment-document-cron-jobs`, funkce
-  `ensureEmploymentDocumentReminders`. Pokud u jednoho nástupu ve
-  stejný den platí obě upozornění (dokumenty i žádost), pošle se
-  **jeden společný e-mail** s oběma částmi pod sebou, ne dva
-  samostatné. Idempotence řešená přes `OnboardingChangeLog` (ne přes
-  historii konkrétního dokumentu, žádost o prohlídku žádný dokument
+  `ensureEmploymentDocumentReminders`,
+- **stejné okno a stejné opakování** hlídá i to, jestli nebyly ještě
+  zaslané **nástupní informace** (`onboardingInfoSentAt` je `null`) –
+  stejná funkce, stejná logika jako u dokumentů a žádosti o prohlídku,
+- pokud u jednoho nástupu ve stejný den platí víc z těchto tří
+  upozornění zároveň (dokumenty, žádost o prohlídku, nástupní
+  informace), pošle se **jeden společný e-mail** se všemi částmi pod
+  sebou, ne víc samostatných. Idempotence u žádosti o prohlídku a
+  nástupních informací je řešená přes `OnboardingChangeLog` (ne přes
+  historii konkrétního dokumentu – ani jedno z nich žádný dokument
   v tomto smyslu nemá), časově omezená na posledních 3 dny – starší
   záznam se už nepočítá a připomínka se zařadí znovu,
+- **resetovaný a znovu neodeslaný dokument se hlídá úplně stejně jako
+  nikdy neodeslaný.** Tlačítko „Resetovat" u nástupního dokumentu
+  (`PATCH /api/dokumenty/internal/[id]/reset`) vrátí dokument do stavu
+  konceptu (smaže vyplněná data, `status` na `DRAFT`, `completedAt` a
+  `fileUrl` na `null`) a zároveň vynuluje `sentAt`/`sentBy` a nastaví
+  nové 14denní `expiresAt` – stejný princip, jaký už dřív používalo
+  tlačítko „Nový odkaz" (`/api/dokumenty/internal/[id]/regenerate`) při
+  vypršelém odkazu. Díky tomu dokument znovu spadne do stejné podmínky
+  `sentAt: null`, kterou používá připomínka „nebylo odesláno" výše,
+  a cron na něj upozorní HR, i kdyby šlo o dávno založený nástup. Žádost
+  o pracovnělékařskou prohlídku ani nástupní informace tlačítko
+  „Resetovat" nemají (jde jen o úpravu obsahu formulářem), takže se jich
+  tahle konkrétní situace netýká; u žádosti o prohlídku ale platí, že
+  úprava obsahu už jednou podepsané žádosti automaticky zruší
+  elektronický podpis (žádost je nutné podepsat znovu) – `medicalExamSignedAt`
+  se vynuluje, ale `medicalExamRequestSentAt` (že byla aspoň jednou
+  odeslána zaměstnanci) se tím nemění, takže to pro cron dál zůstává
+  „odesláno",
 - **jakmile uplyne plánovaný den nástupu a nikdo v appce nepotvrdil
   skutečný nástup** (`actualStart` je `null`), appka to připomene
   Personálnímu oddělení – pokud je takových nástupů ve stejný běh
   cronu víc, sejdou se v **jednom společném e-mailu** (ne jeden e-mail
   na každý záznam). Opakuje se každé 3 dny, dokud někdo v appce
   nepotvrdí skutečný nástup, nebo dokud se záznam nezruší/nesmaže,
-- **jakmile jsou u nástupu nástupní dokumenty i žádost o
-  pracovnělékařskou prohlídku kompletně hotové na 100 %** (appka to
-  pozná sama – pole `documentsReadinessStatus` se automaticky přepne
-  na `READY`), ale HR to v okně Dokumenty ještě neoznačila jako hotové
-  a nezamkla, appka o tom pošle Personálnímu oddělení e-mail – opět
-  případně víc záznamů najednou v jednom e-mailu, opakovaně každé
-  3 dny, **bez ohledu na to, jestli už nástup mezitím přešel na
-  skutečný** – i tam je potřeba to doplnit a zamknout. Zamčení pak
-  blokuje další úpravy dokumentů i žádosti o prohlídku, dokud HR nebo
-  ADMIN záznam neodemkne,
-- ostatní dvě připomínky na začátku této kapitoly počítají jen
-  u dokumentů, které už byly opravdu odeslány (`sentAt` vyplněné) –
-  dokument jen založený, ale neodeslaný, tam cron nehlídá (na to jsou
-  právě předchozí body),
+- **jakmile jsou u nástupu nástupní dokumenty, žádost o
+  pracovnělékařskou prohlídku i nástupní informace kompletně hotové na
+  100 %** (appka to pozná sama – pole `documentsReadinessStatus` se
+  automaticky přepne na `READY`), ale HR to v okně Dokumenty ještě
+  neoznačila jako hotové a nezamkla, appka o tom pošle Personálnímu
+  oddělení e-mail – opět případně víc záznamů najednou v jednom
+  e-mailu, opakovaně každé 3 dny, **bez ohledu na to, jestli už nástup
+  mezitím přešel na skutečný** – i tam je potřeba to doplnit a
+  zamknout. Zamčení pak blokuje další úpravy dokumentů, žádosti
+  o prohlídku i nástupních informací, dokud HR nebo ADMIN záznam
+  neodemkne,
+- ostatní připomínky na začátku této kapitoly (vypršení odkazu
+  zaměstnanci, vypršení odkazu HR) počítají jen u dokumentů, které už
+  byly opravdu odeslány (`sentAt` vyplněné) – dokument jen založený,
+  ale neodeslaný (ani resetovaný a znovu neodeslaný), tam cron
+  nehlídá na vypršení, protože u něj žádné časové okno zatím neběží
+  (na to jsou právě předchozí body „nebylo odesláno"),
 - e-maily posílá přímo (synchronně), ne přes `MailQueue` – idempotence
   (aby se stejná připomínka neposlala dvakrát) je u expirace řešená
   přes historii dokumentu (`EmploymentDocumentEvent`), počítanou vždy
@@ -306,19 +332,21 @@ Primárně je ale vhodné používat konkrétní endpointy:
 /api/cron/mail-worker
 ```
 
-### 2.5 Hlídání nových nástupů/odchodů bez vedoucího odboru
+### 2.5 Hlídání nových nástupů/odchodů/zaměstnaneckých změn bez vedoucího odboru
 
-Součást endpointů `probation-notifications` (nástupy) a
-`offboarding-notifications` (odchody), implementace v
+Součást endpointů `probation-notifications` (nástupy i zaměstnanecké
+změny/zmeny) a `offboarding-notifications` (odchody), implementace v
 `@/lib/new-record-manager-watch.ts`. Při každém denním běhu projde
-nástupy/odchody založené **ode dne, kdy tato automatika poprvé skutečně
-proběhla** (hranice se spočítá jako začátek toho měsíce a trvale uloží do
-`SystemSettings` pod klíčem `newRecordManagerWatchSince` – starší záznamy
-založené před nasazením se tím automaticky nikdy nezahrnou, bez nutnosti
-cokoli v databázi zpětně přeznačovat).
+nástupy/odchody/zmeny založené **ode dne, kdy tato automatika poprvé
+skutečně proběhla** (hranice se spočítá jako začátek toho měsíce a trvale
+uloží do `SystemSettings` pod klíčem `newRecordManagerWatchSince` – starší
+záznamy založené před nasazením se tím automaticky nikdy nezahrnou, bez
+nutnosti cokoli v databázi zpětně přeznačovat). U zaměstnaneckých změn se
+místo plánovaného nástupu/odchodu sleduje pole `effectiveDate` (účinnost
+změny) a odkaz vede na `/zmeny?highlight={id}`.
 
 U každého takového záznamu (bez ohledu na to, jestli jde o plánovaný nebo
-už skutečný nástup/odchod, dokud nebyl smazán nebo zrušen):
+už skutečný nástup/odchod/zmenu, dokud nebyl smazán nebo zrušen):
 
 - **Chybí vedoucí odboru** (`supervisorEmail` prázdné) – pošle se e-mail
   HR (`HR_EMAILS`), že u konkrétního záznamu chybí vedoucí; opakuje se
@@ -327,16 +355,46 @@ už skutečný nástup/odchod, dokud nebyl smazán nebo zrušen):
   `payload.noticeKind = "NEW_RECORD_MISSING_MANAGER"`.
 - **Vedoucí odboru je vyplněný** – pošle se jemu (jednorázově, nikdy
   znovu pro stejný záznam) informační e-mail, že byl zaevidován nový
-  předpokládaný nástup/odchod, u kterého je uveden jako vedoucí, s
-  odkazem na detail záznamu v appce a instrukcí, že se má přihlásit
-  firemním Google účtem (@praha6.cz/@kitt6.cz) – většina vedoucích má
-  v appce roli READONLY a do záznamu se tak dostane; pokud ne, e-mail
-  odkazuje na administrátora appky a na kontakty Personálního oddělení.
-  Jede přes `MailQueue`, vlastní typ `NEW_RECORD_MANAGER_NOTICE`.
+  předpokládaný nástup/odchod/záznam zaměstnanecké změny, u kterého je
+  uveden jako vedoucí, s odkazem přímo na daný záznam v appce (vždy ve
+  tvaru `?highlight={id}`, appka bare `[id]` cestu pro otevírání záznamů
+  z e-mailů nepoužívá) a krátkou poznámkou, že pokud by potřeboval víc
+  informací, může se přihlásit firemním Google účtem (@praha6.cz/
+  @kitt6.cz) – bez vysvětlování, jakou roli/přístup v appce má, a bez
+  toho, aby se text snažil přihlášení vynucovat; pokud se nedostane,
+  e-mail odkazuje na administrátora appky a na kontakty Personálního
+  oddělení. Jede přes `MailQueue`, vlastní typ `NEW_RECORD_MANAGER_NOTICE`.
 
 Obě upozornění se posílají jen k informaci o nově zaevidovaném
 (předpokládaném) záznamu – nejde o potvrzení, že k nástupu/odchodu
 skutečně došlo.
+
+#### 2.5.1 Navazující (ne-cronové) upozornění na pozdější změnu/smazání/obnovení
+
+Pro záznam, kterému už byl odeslán výše popsaný informační e-mail,
+appka dál hlídá – ale už ne cronem, nýbrž přímo při uložení akce
+uživatelem (HR/ADMIN/IT) – jestli se u něj něco relevantního změnilo
+(`buildManagerNotifyPromptForChanges`/`RELEVANT_CHANGE_FIELD_LABELS` v
+`@/lib/new-record-manager-watch.ts`: jméno, příjmení, titul před/za
+jménem, pozice, odbor, oddělení, plánovaný nástup/odchod resp. účinnost
+změny, nebo přímo vedoucí odboru), nebo jestli byl smazán či obnoven
+(`buildManagerNotifyPromptForRemoval`). V obou případech appka po
+úspěšném uložení/smazání/obnovení vrátí v odpovědi API pole
+`managerNotifyPrompt` a frontend (`<ManagerNotifyDialog>`,
+`@/components/common/manager-notify-dialog.tsx`) nabídne uživateli dialog
+s otázkou, jestli chce vedoucího o změně informovat e-mailem. Teprve po
+potvrzení v dialogu appka zavolá
+`POST /api/nastupy/[id]/notify-manager-change`,
+`/api/odchody/[id]/notify-manager-change` resp.
+`/api/zmeny/[id]/notify-manager-change`, které přes
+`performManagerChangeNotification` založí další úlohu typu
+`NEW_RECORD_MANAGER_NOTICE` v `MailQueue`, tentokrát s `reason`
+`FIELDS_CHANGED`, `MANAGER_CHANGED`, `RECORD_DELETED` nebo
+`RECORD_RESTORED` (u zaměstnaneckých změn se `RECORD_CANCELLED` nepoužívá
+– appka pro zmeny žádnou samostatnou akci "zrušit" nemá, jen smazání a
+obnovení). Pokud uživatel dialog zavře bez potvrzení, žádný e-mail se
+neodešle a nic se neopakuje – není to cronová upomínka, ale jednorázová
+akce na vyžádání.
 
 ---
 

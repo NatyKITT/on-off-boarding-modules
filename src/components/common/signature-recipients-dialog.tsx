@@ -12,6 +12,7 @@ import {
   Pencil,
   RefreshCw,
   Repeat,
+  Save,
   Search,
   Send,
   Trash2,
@@ -112,6 +113,8 @@ type Props = {
   sectionCResponsible?: ResponsiblePerson | null
   kitt6OptionContact?: ResponsiblePerson | null
   spisovkaContacts?: ResponsiblePerson[] | null
+  dismissedSignatoryDefaults?: string[]
+  onDismissedSignatoryDefaultsChange?: (keys: string[]) => void
   onEmployeeChange?: (value: { name: string; email: string }) => void
   onManagerChange?: (value: ResponsiblePerson) => void
   onSectionBResponsibleChange?: (value: ResponsiblePerson) => void
@@ -119,6 +122,8 @@ type Props = {
   onKitt6ContactChange?: (value: ResponsiblePerson) => void
   onSpisovkaContactsChange?: (value: ResponsiblePerson[]) => void
   onConflictOfInterestChange?: (value: boolean) => void
+  onDataChanged?: () => void
+  onUnassignedAgendaChange?: (items: string[]) => void
 }
 
 function ensureRecipientIds(list: Recipient[]): Recipient[] {
@@ -325,6 +330,8 @@ export function SignatureRecipientsDialog({
   sectionCResponsible,
   kitt6OptionContact,
   spisovkaContacts,
+  dismissedSignatoryDefaults,
+  onDismissedSignatoryDefaultsChange,
   onEmployeeChange,
   onManagerChange,
   onSectionBResponsibleChange,
@@ -332,6 +339,8 @@ export function SignatureRecipientsDialog({
   onKitt6ContactChange,
   onSpisovkaContactsChange,
   onConflictOfInterestChange,
+  onDataChanged,
+  onUnassignedAgendaChange,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [sectionBPickerOpen, setSectionBPickerOpen] = useState(false)
@@ -390,12 +399,25 @@ export function SignatureRecipientsDialog({
   const [info, setInfo] = useState<string | null>(null)
   const [infoTone, setInfoTone] = useState<"success" | "warning">("success")
   const [sectionCTouched, setSectionCTouched] = useState(false)
+  const [pendingConfirmAfterSync, setPendingConfirmAfterSync] = useState(false)
 
   useEffect(() => {
     if (!info) return
     const timeout = setTimeout(() => setInfo(null), 6000)
     return () => clearTimeout(timeout)
   }, [info])
+
+  useEffect(() => {
+    void loadRecipients()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!pendingConfirmAfterSync) return
+    setPendingConfirmAfterSync(false)
+    handleConfirmClick()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingConfirmAfterSync])
 
   const [lastSentAt, setLastSentAt] = useState<string | null>(null)
   const [employeeRecipientId, setEmployeeRecipientId] = useState<string | null>(
@@ -573,7 +595,8 @@ export function SignatureRecipientsDialog({
   )
   const coiChangeSendsEmail =
     coiDirty && (draftConflictOfInterest ? true : lawSignatoryWasInvited)
-  const willSendAnyEmail = toInviteNew.length > 0 || coiChangeSendsEmail
+  const willSendAnyEmail =
+    toInviteNew.length > 0 || coiChangeSendsEmail || hasPendingRoleEmailSync()
 
   const employeeCardDirty =
     normalizeCompare(respEmployeeEmail) !== normalizeCompare(employeeEmail)
@@ -630,13 +653,18 @@ export function SignatureRecipientsDialog({
     )
   })
 
+  const dismissedDefaultsDirty =
+    JSON.stringify(Array.from(dismissedDefaultRows).sort()) !==
+    JSON.stringify((dismissedSignatoryDefaults ?? []).slice().sort())
+
   const contactsDirty =
     employeeCardDirty ||
     managerCardDirty ||
     sectionBCardDirty ||
     sectionCCardDirty ||
     kitt6CardDirty ||
-    spisovkaCardDirty.some(Boolean)
+    spisovkaCardDirty.some(Boolean) ||
+    dismissedDefaultsDirty
 
   const hasUnsavedDialogChanges =
     toInviteNew.length > 0 || toRevoke.length > 0 || coiDirty || contactsDirty
@@ -871,6 +899,7 @@ export function SignatureRecipientsDialog({
         normalizeCompare(sectionCResponsible?.email) !==
           normalizeCompare(managerEmail)
       )
+      setDismissedDefaultRows(new Set(dismissedSignatoryDefaults ?? []))
       setRespEmployeeEmail(employeeEmail ?? "")
       setRespManagerName(managerName ?? "")
       setRespManagerPosition(managerPosition ?? "")
@@ -934,21 +963,11 @@ export function SignatureRecipientsDialog({
     )
 
     const sectionCDivergedFromManager =
-      sectionCTouched &&
-      sectionCEmail !== managerEmailValue &&
-      normalizeCompare(respSectionCName) !== normalizeCompare(respManagerName)
+      Boolean(sectionCEmail) &&
+      (sectionCEmail !== managerEmailValue || sectionCTouched)
 
-    if (
-      !employeeEmailValue ||
-      !managerEmailValue ||
-      !sectionBEmail ||
-      !sectionCEmail ||
-      !kitt6Email ||
-      spisovkaEmails.some((email) => !email)
-    ) {
-      throw new Error(
-        "E-mail zaměstnance, vedoucího odboru, odpovědné osoby za sekci B, za sekci C, kontakt KITT6 i všechny kontakty spisové služby jsou povinné."
-      )
+    if (!employeeEmailValue) {
+      throw new Error("E-mail zaměstnance je povinný.")
     }
 
     const res = await fetch(
@@ -988,6 +1007,7 @@ export function SignatureRecipientsDialog({
             department: respSpisovkaDepartment[i].trim(),
             email: spisovkaEmails[i],
           })),
+          dismissedSignatoryDefaults: Array.from(dismissedDefaultRows),
         }),
       }
     )
@@ -1026,12 +1046,7 @@ export function SignatureRecipientsDialog({
             department: respSectionCDepartment.trim(),
             email: sectionCEmail,
           }
-        : {
-            name: respManagerName.trim(),
-            position: respManagerPosition.trim(),
-            department: respManagerDepartment.trim(),
-            email: managerEmailValue,
-          }
+        : { name: "", position: "", department: "", email: "" }
     )
     setSectionCTouched(sectionCDivergedFromManager)
     onKitt6ContactChange?.({
@@ -1048,6 +1063,7 @@ export function SignatureRecipientsDialog({
         email: spisovkaEmails[i],
       }))
     )
+    onDismissedSignatoryDefaultsChange?.(Array.from(dismissedDefaultRows))
     setEmployeeCardEditing(false)
     setManagerCardEditing(false)
     setSectionBCardEditing(false)
@@ -1217,7 +1233,10 @@ export function SignatureRecipientsDialog({
 
     if (previousEntry?.invitedAt) {
       const previousKey = entryIdentityKey(previousEntry)
-      const hasOtherRole = (previousEntry.rowKeys ?? []).length > 0
+      const previousOwnRowKeys = (previousEntry.rowKeys ?? []).filter(
+        (k) => !args.fallbackRowKeys.includes(k)
+      )
+      const hasOtherRole = previousOwnRowKeys.length > 0
 
       if (!alreadyActive) {
         const newRecipient: Recipient = {
@@ -1234,7 +1253,14 @@ export function SignatureRecipientsDialog({
             ? { rowKeys: args.fallbackRowKeys }
             : {}),
         }
-        setRecipients((prev) => [...prev, newRecipient])
+        setRecipients((prev) => [
+          ...prev.map((r) =>
+            entryIdentityKey(r) === previousKey && hasOtherRole
+              ? { ...r, rowKeys: previousOwnRowKeys }
+              : r
+          ),
+          newRecipient,
+        ])
         setSelectedKeys((prev) => {
           const next = new Set(prev)
           if (!hasOtherRole) next.delete(previousKey)
@@ -1248,6 +1274,14 @@ export function SignatureRecipientsDialog({
           next.delete(previousKey)
           return next
         })
+      } else {
+        setRecipients((prev) =>
+          prev.map((r) =>
+            entryIdentityKey(r) === previousKey
+              ? { ...r, rowKeys: previousOwnRowKeys }
+              : r
+          )
+        )
       }
 
       if (alreadyActive) {
@@ -1271,6 +1305,12 @@ export function SignatureRecipientsDialog({
     }
 
     if (alreadyActive) {
+      const matched = recipients.find(
+        (r) =>
+          !r.revokedAt &&
+          !r.behalfLabel &&
+          r.email.trim().toLowerCase() === email
+      )
       if (args.fallbackRowKeys.length > 0) {
         setRecipients((prev) =>
           prev.map((r) =>
@@ -1291,14 +1331,10 @@ export function SignatureRecipientsDialog({
           `${args.nextName.trim() || email} je v seznamu i jinde – agenda role „${args.roleLabel}“ byla doplněna k jeho/její stávající agendě.`
         )
       }
-      args.onResolved?.(
-        recipients.find(
-          (r) =>
-            !r.revokedAt &&
-            !r.behalfLabel &&
-            r.email.trim().toLowerCase() === email
-        )?.id
-      )
+      if (matched) {
+        setSelectedKeys((prev) => new Set(prev).add(entryIdentityKey(matched)))
+      }
+      args.onResolved?.(matched?.id)
       return
     }
 
@@ -1384,6 +1420,45 @@ export function SignatureRecipientsDialog({
       fallbackRowKeys: ["handoverProtocol"],
       onResolved: (id) => setManagerRecipientId(id ?? null),
     })
+  }
+
+  function hasPendingRoleEmailSync(): boolean {
+    const managerChanged =
+      respManagerEmail.trim() !== "" &&
+      normalizeCompare(respManagerEmail) !== normalizeCompare(managerEmail)
+    const sectionBChanged =
+      respSectionBEmail.trim() !== "" &&
+      normalizeCompare(respSectionBEmail) !==
+        normalizeCompare(sectionBResponsible?.email)
+    const sectionCChanged =
+      sectionCTouched &&
+      respSectionCEmail.trim() !== "" &&
+      normalizeCompare(respSectionCEmail) !==
+        normalizeCompare(sectionCResponsible?.email)
+    return managerChanged || sectionBChanged || sectionCChanged
+  }
+
+  function syncAllResponsibleRolesIntoRecipients() {
+    syncManagerIntoRecipients(
+      respManagerName,
+      respManagerEmail,
+      respManagerPosition,
+      respManagerDepartment
+    )
+    syncSectionBResponsibleIntoRecipients(
+      respSectionBName,
+      respSectionBEmail,
+      respSectionBPosition,
+      respSectionBDepartment
+    )
+    if (sectionCTouched) {
+      syncSectionCResponsibleIntoRecipients(
+        respSectionCName,
+        respSectionCEmail,
+        respSectionCPosition,
+        respSectionCDepartment
+      )
+    }
   }
 
   function syncEmployeeIntoRecipients(nextEmail: string) {
@@ -1659,6 +1734,28 @@ export function SignatureRecipientsDialog({
       removeKeys.forEach((k) => next.delete(k))
       return next
     })
+  }
+
+  function removeRoleAssignment(recipient: Recipient, roleRowKeys: string[]) {
+    const remainingRowKeys = (recipient.rowKeys ?? []).filter(
+      (k) => !roleRowKeys.includes(k)
+    )
+
+    if (remainingRowKeys.length > 0) {
+      const key = entryIdentityKey(recipient)
+      setRecipients((prev) =>
+        prev.map((r) =>
+          entryIdentityKey(r) === key ? { ...r, rowKeys: remainingRowKeys } : r
+        )
+      )
+      return
+    }
+
+    if (recipient.invitedAt) {
+      toggleSelected(entryIdentityKey(recipient))
+    } else {
+      requestRemovePending(recipient)
+    }
   }
 
   function isLawSignatoryRecipient(r: Recipient): boolean {
@@ -2282,6 +2379,13 @@ export function SignatureRecipientsDialog({
   }
 
   function finishReplace(roleKey: string | undefined, personLabel: string) {
+    const capturedValues = {
+      email: replaceEmail.trim().toLowerCase(),
+      name: replaceName.trim(),
+      position: replacePosition,
+      department: replaceDepartment,
+    }
+
     setReplaceTarget(null)
     setReplaceTargetRoleKey(undefined)
     setReplaceName("")
@@ -2292,13 +2396,23 @@ export function SignatureRecipientsDialog({
       setCrossSectionPrompt({
         message: `Použít ${personLabel} i pro sekci C (místo „${sectionCRecipient.name}“)?`,
         onConfirm: () =>
-          void handleConfirmReplace(sectionCRecipient, "sectionC", true),
+          void handleConfirmReplace(
+            sectionCRecipient,
+            "sectionC",
+            true,
+            capturedValues
+          ),
       })
     } else if (roleKey === "sectionC" && managerRecipient) {
       setCrossSectionPrompt({
         message: `Použít ${personLabel} i pro vedoucího odboru (místo „${managerRecipient.name}“)?`,
         onConfirm: () =>
-          void handleConfirmReplace(managerRecipient, "manager", true),
+          void handleConfirmReplace(
+            managerRecipient,
+            "manager",
+            true,
+            capturedValues
+          ),
       })
     }
   }
@@ -2306,14 +2420,20 @@ export function SignatureRecipientsDialog({
   async function handleConfirmReplace(
     targetOverride?: Recipient,
     roleKeyOverride?: string,
-    skipCrossPrompt?: boolean
+    skipCrossPrompt?: boolean,
+    valueOverride?: {
+      email: string
+      name: string
+      position?: string
+      department?: string
+    }
   ) {
     const target = targetOverride ?? replaceTarget
     if (!target) return
     const roleKey = targetOverride ? roleKeyOverride : replaceTargetRoleKey
 
-    const email = replaceEmail.trim().toLowerCase()
-    let name = replaceName.trim()
+    const email = valueOverride?.email ?? replaceEmail.trim().toLowerCase()
+    let name = valueOverride?.name ?? replaceName.trim()
 
     if (!email) {
       setReplaceError("E-mail je povinný.")
@@ -2324,8 +2444,10 @@ export function SignatureRecipientsDialog({
       return
     }
 
-    let position: string | undefined = replacePosition
-    let department: string | undefined = replaceDepartment
+    let position: string | undefined =
+      valueOverride?.position ?? replacePosition
+    let department: string | undefined =
+      valueOverride?.department ?? replaceDepartment
 
     if (!name) {
       const resolved = await lookupEmployeeByEmail(email)
@@ -2334,6 +2456,19 @@ export function SignatureRecipientsDialog({
         position = resolved.position
         department = resolved.department
       }
+    }
+
+    if (roleKey === "sectionB") {
+      setRespSectionBName(name || email)
+      setRespSectionBPosition(position ?? "")
+      setRespSectionBDepartment(department ?? "")
+      setRespSectionBEmail(email)
+    } else if (roleKey === "sectionC") {
+      setRespSectionCName(name || email)
+      setRespSectionCPosition(position ?? "")
+      setRespSectionCDepartment(department ?? "")
+      setRespSectionCEmail(email)
+      setSectionCTouched(true)
     }
 
     const candidateKey = entryIdentityKey({ email, behalfLabel: undefined })
@@ -2627,6 +2762,12 @@ export function SignatureRecipientsDialog({
   }
 
   function handleConfirmClick() {
+    if (!pendingConfirmAfterSync && hasPendingRoleEmailSync()) {
+      syncAllResponsibleRolesIntoRecipients()
+      setPendingConfirmAfterSync(true)
+      return
+    }
+
     if (draftConflictOfInterest === null) {
       setSaveError(
         "Nejprve vyberte, zda je u tohoto odchodu střet zájmů (Ano/Ne) – bez rozhodnutí nelze seznam uložit a odeslat."
@@ -2960,6 +3101,7 @@ export function SignatureRecipientsDialog({
       infoParts.length > 0 ? `Uloženo – ${infoParts.join(", ")}.` : "Uloženo."
     )
     setSending(false)
+    onDataChanged?.()
   }
 
   function copyLink() {
@@ -3086,7 +3228,7 @@ export function SignatureRecipientsDialog({
       key: "employee",
       kind: "employee",
       departmentLabel: "Zaměstnanec (odcházející)",
-      obligations: ["podpis v hlavičce výstupního listu"],
+      obligations: ["podpis v patičce výstupního listu"],
       recipients: employeeRecipient ? [employeeRecipient] : [],
     },
     ...behalfOptions
@@ -3105,7 +3247,7 @@ export function SignatureRecipientsDialog({
             kind: "manager",
             departmentLabel: option.departmentLabel,
             obligations: [
-              "podpis v hlavičce výstupního listu",
+              "podpis v patičce výstupního listu",
               "předávací protokol (sekce A)",
               ...(managerCoversSectionC ? ["sekce C – předání agendy"] : []),
             ],
@@ -3154,6 +3296,8 @@ export function SignatureRecipientsDialog({
 
   const roleBoundKeys = new Set<string>()
   if (managerRecipient) roleBoundKeys.add(entryIdentityKey(managerRecipient))
+  if (sectionBRecipient) roleBoundKeys.add(entryIdentityKey(sectionBRecipient))
+  if (sectionCRecipient) roleBoundKeys.add(entryIdentityKey(sectionCRecipient))
   for (const row of predefinedAgendaRows) {
     for (const recipient of row.recipients) {
       roleBoundKeys.add(entryIdentityKey(recipient))
@@ -3178,6 +3322,11 @@ export function SignatureRecipientsDialog({
       unassignedAgendaItems.push(row.departmentLabel)
     }
   }
+
+  useEffect(() => {
+    onUnassignedAgendaChange?.(unassignedAgendaItems)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unassignedAgendaItems.join("|")])
 
   const otherActiveRecipients = activeRecipients.filter((r) => {
     const key = entryIdentityKey(r)
@@ -3661,7 +3810,9 @@ export function SignatureRecipientsDialog({
     const willBeRemoved =
       (Boolean(matchingRecipient?.invitedAt) && !selectionChecked) ||
       (selectionKey ? pendingRemovalKeys.has(selectionKey) : false)
-    const isConfirmed = hasExistingList && !fields.dirty && !willBeRemoved
+    const isConfirmed = fields.offerSelection
+      ? hasExistingList && !fields.dirty && !willBeRemoved
+      : !fields.dirty
     const cardStateClass = willBeRemoved
       ? "border-red-300 bg-red-50 dark:border-red-700 dark:bg-red-950/30"
       : isConfirmed
@@ -3918,11 +4069,7 @@ export function SignatureRecipientsDialog({
             dirty: sectionBCardDirty,
             onReset: () => {
               if (sectionBRecipient) {
-                if (sectionBRecipient.invitedAt) {
-                  toggleSelected(entryIdentityKey(sectionBRecipient))
-                } else {
-                  requestRemovePending(sectionBRecipient)
-                }
+                removeRoleAssignment(sectionBRecipient, [])
               }
               setRespSectionBName("")
               setRespSectionBPosition("")
@@ -3953,15 +4100,10 @@ export function SignatureRecipientsDialog({
             offerSubstitute: true,
             offerSelection: true,
             roleKey: "sectionC",
-            substituteRoleKey: sectionCTouched ? "sectionC" : "manager",
             dirty: sectionCCardDirty,
             onReset: () => {
               if (sectionCRecipient) {
-                if (sectionCRecipient.invitedAt) {
-                  toggleSelected(entryIdentityKey(sectionCRecipient))
-                } else {
-                  requestRemovePending(sectionCRecipient)
-                }
+                removeRoleAssignment(sectionCRecipient, [])
               }
               setRespSectionCName("")
               setRespSectionCPosition("")
@@ -4593,8 +4735,14 @@ export function SignatureRecipientsDialog({
                 size="icon"
                 variant="outline"
                 className="size-7 border-red-200 bg-background text-red-600 hover:bg-red-50 dark:border-red-900/60 dark:text-red-400 dark:hover:bg-red-950/30"
-                title="Odebrat návrh a vybrat jiného"
-                onClick={() => requestAddPerson(row)}
+                title="Odebrat návrh – agenda zůstane nepřiřazená"
+                onClick={() => {
+                  if (row.rowKeys?.length) {
+                    setDismissedDefaultRows((prev) =>
+                      new Set(prev).add(rowKeysDismissKey(row.rowKeys))
+                    )
+                  }
+                }}
               >
                 <Trash2 className="size-3" />
               </Button>
@@ -5452,8 +5600,8 @@ export function SignatureRecipientsDialog({
               </>
             ) : (
               <>
-                <Send className="size-4" />
-                Odeslat a uložit
+                <Save className="size-4" />
+                Uložit
               </>
             )}
           </Button>

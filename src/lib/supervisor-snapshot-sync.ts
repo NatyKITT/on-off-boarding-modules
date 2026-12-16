@@ -1,7 +1,8 @@
 import { getEmployees } from "@/lib/eos-employees"
-import { getSuperiorByPersonalNumber } from "@/lib/eos-superior"
-import { snapshotFromSuperior } from "@/lib/person-snapshot"
-import { resolveSupervisorFromPositionNum } from "@/lib/systemizace-superior"
+import {
+  resolveSupervisorByPersonalNumber,
+  resolveSupervisorFromPositionNum,
+} from "@/lib/systemizace-superior"
 
 type PositionSnapshotFields = {
   supervisorPosition: string | null
@@ -39,20 +40,15 @@ export async function resolveSupervisorPositionByPersonalNumber(
   const normalized = personalNumber?.trim()
   if (!normalized) return null
 
-  try {
-    const superior = await getSuperiorByPersonalNumber(normalized)
-    if (!superior) return null
+  const resolved = await resolveSupervisorByPersonalNumber(normalized)
+  const snapshot = resolved?.snapshot
 
-    const snapshot = snapshotFromSuperior(superior, "EOS")
-    if (!snapshot.position && !snapshot.department) return null
+  if (!snapshot || (!snapshot.position && !snapshot.department)) return null
 
-    return {
-      supervisorPosition: snapshot.position || null,
-      supervisorDepartment: snapshot.department || null,
-      supervisorUnitName: snapshot.unitName || null,
-    }
-  } catch {
-    return null
+  return {
+    supervisorPosition: snapshot.position || null,
+    supervisorDepartment: snapshot.department || null,
+    supervisorUnitName: snapshot.unitName || null,
   }
 }
 

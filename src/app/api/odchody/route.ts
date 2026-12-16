@@ -10,6 +10,7 @@ import {
   normalizePersonalNumber,
   pickMostRelevantOnboarding,
 } from "@/lib/employment-linking"
+import { findLatestManagerNoticeInfoBulk } from "@/lib/new-record-manager-watch"
 import {
   normalizePersonSnapshot,
   toSupervisorFields,
@@ -179,7 +180,8 @@ function groupByPersonalNumber<T extends LinkablePersonalNumber>(rows: T[]) {
 function serializeOffboardingRecord(
   offboarding: OffboardingRecord,
   linkedOnboarding: ReturnType<typeof buildLinkedOnboardingInfo>,
-  linkedChanges: ReturnType<typeof buildLinkedEmployeeChangeInfos> = []
+  linkedChanges: ReturnType<typeof buildLinkedEmployeeChangeInfos> = [],
+  exitChecklistInvitesSentAt: string | null = null
 ) {
   return {
     ...offboarding,
@@ -193,7 +195,16 @@ function serializeOffboardingRecord(
     updatedAt: offboarding.updatedAt.toISOString(),
     linkedOnboarding,
     linkedChanges,
+    exitChecklistInvitesSentAt,
   }
+}
+
+function extractSignatureRecipientsSentAt(header: unknown): string | null {
+  if (!header || typeof header !== "object") return null
+
+  const value = (header as Record<string, unknown>).signatureRecipientsSentAt
+
+  return typeof value === "string" && value.trim() !== "" ? value : null
 }
 
 async function getLinkedOnboardingForOffboarding(
@@ -396,6 +407,21 @@ export async function GET() {
 
     const changesByPersonalNumber = groupByPersonalNumber(linkedEmployeeChanges)
 
+    const exitChecklists = await prisma.exitChecklist.findMany({
+      where: { offboardingId: { in: offboardings.map((o) => o.id) } },
+      select: { offboardingId: true, header: true },
+    })
+
+    const invitesSentAtByOffboardingId = new Map<string, string | null>(
+      exitChecklists.map((checklist) => [
+        String(checklist.offboardingId),
+        extractSignatureRecipientsSentAt(checklist.header),
+      ])
+    )
+
+    const managerNoticeInfo =
+      await findLatestManagerNoticeInfoBulk("OFFBOARDING")
+
     const data = offboardings.map((offboarding) => {
       const personalNumber = normalizePersonalNumber(offboarding.personalNumber)
 
@@ -413,14 +439,21 @@ export async function GET() {
 
       const exitDate = offboarding.actualEnd ?? offboarding.plannedEnd
 
-      return serializeOffboardingRecord(
-        offboarding,
-        buildLinkedOnboardingInfo({
-          onboarding: linkedOnboarding,
-          exitDate,
-        }),
-        linkedChanges
-      )
+      const notice = managerNoticeInfo.get(offboarding.id) ?? null
+
+      return {
+        ...serializeOffboardingRecord(
+          offboarding,
+          buildLinkedOnboardingInfo({
+            onboarding: linkedOnboarding,
+            exitDate,
+          }),
+          linkedChanges,
+          invitesSentAtByOffboardingId.get(String(offboarding.id)) ?? null
+        ),
+        managerNoticeSentAt: notice?.sentAt ?? null,
+        managerNoticeSentBy: notice?.sentBy ?? null,
+      }
     })
 
     return NextResponse.json({ status: "success", data })

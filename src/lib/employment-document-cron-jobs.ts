@@ -28,6 +28,8 @@ const HR_NOT_SENT_EVENT_MARKER =
   "Personálnímu oddělení bylo odesláno upozornění, že dokument stále nebyl zaslán zaměstnanci k vyplnění."
 const HR_MEDICAL_EXAM_NOT_SENT_MARKER =
   "Personálnímu oddělení bylo odesláno upozornění, že žádost o pracovnělékařskou prohlídku stále nebyla zaslána zaměstnanci."
+const HR_ONBOARDING_INFO_NOT_SENT_MARKER =
+  "Personálnímu oddělení bylo odesláno upozornění, že nástupní informace stále nebyly zaslány zaměstnanci."
 const HR_START_NOT_CONFIRMED_MARKER =
   "Personálnímu oddělení bylo odesláno upozornění, že zatím nepotvrdila, zda zaměstnanec skutečně nastoupil."
 const HR_READY_NOT_LOCKED_MARKER =
@@ -159,6 +161,8 @@ async function wasOnboardingRecentlyNotified(
   return Boolean(existing)
 }
 
+type OnboardingInfoNotSentOnboarding = MedicalExamNotSentOnboarding
+
 type StartNotConfirmedOnboarding = {
   id: number
   titleBefore: string | null
@@ -288,6 +292,27 @@ export async function ensureEmploymentDocumentReminders(req: Request) {
     },
   })) as MedicalExamNotSentOnboarding[]
 
+  const onboardingInfoNotSent = (await prisma.employeeOnboarding.findMany({
+    where: {
+      deletedAt: null,
+      cancelledAt: null,
+      onboardingInfoSentAt: null,
+      createdAt: { lte: notSentCreatedBefore },
+    },
+    select: {
+      id: true,
+      titleBefore: true,
+      name: true,
+      surname: true,
+      titleAfter: true,
+      personalNumber: true,
+      department: true,
+      unitName: true,
+      positionName: true,
+      plannedStart: true,
+    },
+  })) as OnboardingInfoNotSentOnboarding[]
+
   const startNotConfirmed = (await prisma.employeeOnboarding.findMany({
     where: {
       deletedAt: null,
@@ -416,7 +441,7 @@ export async function ensureEmploymentDocumentReminders(req: Request) {
           label: typeLabel(document.type),
           url: `${baseUrl}/dokumenty/${document.accessHash}`,
         })),
-        onboardingLink: `${baseUrl}/nastupy/${onboardingId}`,
+        onboardingLink: `${baseUrl}/nastupy?highlight=${onboardingId}`,
       })
 
       for (const document of toNotify) {
@@ -438,6 +463,7 @@ export async function ensureEmploymentDocumentReminders(req: Request) {
     const onboardingIds = new Set<number>([
       ...notSentDocumentsByOnboarding.keys(),
       ...medicalExamNotSent.map((onboarding) => onboarding.id),
+      ...onboardingInfoNotSent.map((onboarding) => onboarding.id),
     ])
 
     for (const onboardingId of onboardingIds) {
@@ -466,10 +492,30 @@ export async function ensureEmploymentDocumentReminders(req: Request) {
       const notifyMedicalExam =
         Boolean(medicalExamOnboarding) && !medicalExamAlreadyNotified
 
-      if (!toNotifyDocuments.length && !notifyMedicalExam) continue
+      const onboardingInfoOnboarding = onboardingInfoNotSent.find(
+        (onboarding) => onboarding.id === onboardingId
+      )
+      const onboardingInfoAlreadyNotified = onboardingInfoOnboarding
+        ? await wasOnboardingRecentlyNotified(
+            onboardingId,
+            HR_ONBOARDING_INFO_NOT_SENT_MARKER,
+            REMINDER_REPEAT_EVERY_DAYS
+          )
+        : true
+      const notifyOnboardingInfo =
+        Boolean(onboardingInfoOnboarding) && !onboardingInfoAlreadyNotified
+
+      if (
+        !toNotifyDocuments.length &&
+        !notifyMedicalExam &&
+        !notifyOnboardingInfo
+      )
+        continue
 
       const onboarding =
-        toNotifyDocuments[0]?.onboarding ?? medicalExamOnboarding
+        toNotifyDocuments[0]?.onboarding ??
+        medicalExamOnboarding ??
+        onboardingInfoOnboarding
 
       if (!onboarding) {
         notifications.push(`hr_not_sent_skipped_no_onboarding:${onboardingId}`)
@@ -490,7 +536,8 @@ export async function ensureEmploymentDocumentReminders(req: Request) {
         })),
         plannedStart: onboarding.plannedStart,
         medicalExamNotSent: notifyMedicalExam,
-        onboardingLink: `${baseUrl}/nastupy/${onboardingId}`,
+        onboardingInfoNotSent: notifyOnboardingInfo,
+        onboardingLink: `${baseUrl}/nastupy?highlight=${onboardingId}`,
       })
 
       for (const document of toNotifyDocuments) {
@@ -512,6 +559,19 @@ export async function ensureEmploymentDocumentReminders(req: Request) {
             field: "medical_exam_request_reminder",
             oldValue: null,
             newValue: HR_MEDICAL_EXAM_NOT_SENT_MARKER,
+          },
+        })
+      }
+
+      if (notifyOnboardingInfo) {
+        await prisma.onboardingChangeLog.create({
+          data: {
+            employeeId: onboardingId,
+            userId: "system-cron",
+            action: "MAIL_SENT",
+            field: "onboarding_info_reminder",
+            oldValue: null,
+            newValue: HR_ONBOARDING_INFO_NOT_SENT_MARKER,
           },
         })
       }
@@ -540,7 +600,7 @@ export async function ensureEmploymentDocumentReminders(req: Request) {
           employeePosition: onboarding.positionName,
           employeeDepartment: onboarding.department,
           plannedStart: onboarding.plannedStart,
-          link: `${baseUrl}/nastupy/${onboarding.id}`,
+          link: `${baseUrl}/nastupy?highlight=${onboarding.id}`,
         })),
       })
 
@@ -583,7 +643,7 @@ export async function ensureEmploymentDocumentReminders(req: Request) {
           employeePosition: onboarding.positionName,
           employeeDepartment: onboarding.department,
           plannedStart: onboarding.plannedStart,
-          link: `${baseUrl}/nastupy/${onboarding.id}`,
+          link: `${baseUrl}/nastupy?highlight=${onboarding.id}`,
         })),
       })
 

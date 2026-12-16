@@ -269,7 +269,7 @@ export async function POST(
           {
             status: "error",
             message:
-              "E-mail zaměstnance (odcházejícího) nelze přiřadit k žádné agendě ani zastoupení – smí podepsat jen svůj vlastní podpis v hlavičce.",
+              "E-mail zaměstnance (odcházejícího) nelze přiřadit k žádné agendě ani zastoupení – smí podepsat jen svůj vlastní podpis v patičce.",
           },
           { status: 400 }
         )

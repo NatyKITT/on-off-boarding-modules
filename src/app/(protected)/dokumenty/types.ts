@@ -2,7 +2,11 @@ export type DocumentStatusBucket = "not_created" | "draft" | "completed"
 
 export type DocumentSummary = {
   key: string
-  kind: "onboarding_document" | "probation_evaluation" | "exit_checklist"
+  kind:
+    | "onboarding_document"
+    | "medical_exam_request"
+    | "probation_evaluation"
+    | "exit_checklist"
   documentType: string | null
   label: string
   status: DocumentStatusBucket

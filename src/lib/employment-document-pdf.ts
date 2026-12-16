@@ -16,7 +16,13 @@ import {
 
 import { prisma } from "@/lib/db"
 import { loadPdfFonts } from "@/lib/pdf-fonts"
-import { DRIVER_LICENSE_CATEGORY_LABELS } from "@/lib/validations/employment-documents"
+import {
+  affidavitSchema,
+  DRIVER_LICENSE_CATEGORY_LABELS,
+  getZodObjectKnownKeys,
+  payrollInfoSchema,
+  personalQuestionnaireSchema,
+} from "@/lib/validations/employment-documents"
 
 const BORDER_GRAY = rgb(0.82, 0.82, 0.82)
 const LABEL_GRAY = rgb(0.4, 0.4, 0.4)
@@ -274,6 +280,11 @@ type PayrollInfoData = {
   permanentHouseNumber?: string | null
   permanentCity?: string | null
   permanentPostcode?: string | null
+  useDifferentMailingAddress?: boolean
+  correspondenceStreet?: string | null
+  correspondenceHouseNumber?: string | null
+  correspondenceCity?: string | null
+  correspondencePostcode?: string | null
   hasChildren?: boolean
   children?: PayrollChildItem[]
   healthInsuranceCompany?: string | null
@@ -1087,6 +1098,49 @@ const MILITARY_SERVICE_LABELS: Record<string, string> = {
   CIVIL: "civilní",
 }
 
+const AFFIDAVIT_KNOWN_KEYS = getZodObjectKnownKeys(affidavitSchema)
+const PAYROLL_INFO_KNOWN_KEYS = getZodObjectKnownKeys(payrollInfoSchema)
+const PERSONAL_QUESTIONNAIRE_KNOWN_KEYS = getZodObjectKnownKeys(
+  personalQuestionnaireSchema
+)
+
+function hasLegacyFieldValue(value: unknown): boolean {
+  if (value === null || value === undefined) return false
+  if (typeof value === "string") return value.trim().length > 0
+  if (Array.isArray(value)) return value.length > 0
+  if (typeof value === "object") return Object.keys(value).length > 0
+  return true
+}
+
+function formatLegacyFieldValue(value: unknown): string {
+  if (typeof value === "boolean") return value ? "Ano" : "Ne"
+  if (typeof value === "string") return value
+  return JSON.stringify(value)
+}
+
+function drawRetiredLegacyFieldsSection(
+  ctx: PdfCtx,
+  rawData: unknown,
+  knownKeys: Set<string>
+): PdfCtx {
+  const data =
+    rawData && typeof rawData === "object" && !Array.isArray(rawData)
+      ? (rawData as Record<string, unknown>)
+      : {}
+
+  const fields: FieldRow[] = Object.entries(data)
+    .filter(([key, value]) => !knownKeys.has(key) && hasLegacyFieldValue(value))
+    .map(([key, value]) => ({
+      label: key,
+      value: formatLegacyFieldValue(value),
+      longLabel: true,
+    }))
+
+  if (fields.length === 0) return ctx
+
+  return drawNumberedSection(ctx, "Další dříve zaznamenané údaje", [{ fields }])
+}
+
 function buildYesNoListSection<T>(
   hasFlag: boolean | undefined,
   list: T[],
@@ -1335,13 +1389,15 @@ function generateAffidavitPDF(
     )
   )
 
+  ctx = drawRetiredLegacyFieldsSection(ctx, rawData, AFFIDAVIT_KNOWN_KEYS)
+
   drawFinalDeclarationSection(
     ctx,
     "Čestné prohlášení",
     [
       {
         label:
-          "Čestně prohlašuji, že mnou uvedené údaje jsou pravdivé. Jsem si plně vědom(a), že budou použity pro zápočet doby rozhodné pro zařazení do plat. stupně při zařazení do platové třídy, tzn. pro stanovení platového tarifu. Rovněž jsem si plně vědom(a), že nepravdivé údaje budou mít za následek mé bezdůvodné obohacení a zaměstnavatel bude žádat vrácení neprávem takto vyplacených finančních prostředků.",
+          "Čestně prohlašuji, že mnou uvedené údaje jsou pravdivé. Je mi plně známo, že budou použity pro zápočet doby rozhodné pro zařazení do plat. stupně při zařazení do platové třídy, tzn. pro stanovení platového tarifu. Rovněž je mi plně známo, že nepravdivé údaje budou mít za následek mé bezdůvodné obohacení a zaměstnavatel bude žádat vrácení neprávem takto vyplacených finančních prostředků.",
         value: yesNo(data.isTruthful),
         longLabel: true,
         emphasize: true,
@@ -1430,8 +1486,31 @@ function generatePayrollInfoPDF(
     .filter(Boolean)
     .join(", ")
 
+  const correspondenceAddress = [
+    data.correspondenceStreet,
+    data.correspondenceHouseNumber,
+    data.correspondenceCity,
+    data.correspondencePostcode,
+  ]
+    .filter(Boolean)
+    .join(", ")
+
   ctx = drawNumberedSection(ctx, "Adresa trvalého pobytu", [
-    { fields: [{ label: "Adresa", value: address }] },
+    {
+      itemLabel: "Adresa trvalého pobytu",
+      fields: [{ label: "Adresa", value: address }],
+    },
+    {
+      itemLabel: "Doručovací adresa",
+      fields: [
+        {
+          label: "Adresa",
+          value: data.useDifferentMailingAddress
+            ? correspondenceAddress
+            : "Shodná s adresou trvalého pobytu",
+        },
+      ],
+    },
   ])
 
   const childrenList = (data.children ?? []).filter(
@@ -1502,6 +1581,8 @@ function generatePayrollInfoPDF(
       ],
     },
   ])
+
+  ctx = drawRetiredLegacyFieldsSection(ctx, rawData, PAYROLL_INFO_KNOWN_KEYS)
 
   drawFinalDeclarationSection(
     ctx,
@@ -1873,13 +1954,19 @@ function generatePersonalQuestionnairePDF(
     },
   ])
 
+  ctx = drawRetiredLegacyFieldsSection(
+    ctx,
+    rawData,
+    PERSONAL_QUESTIONNAIRE_KNOWN_KEYS
+  )
+
   drawFinalDeclarationSection(
     ctx,
     "Prohlášení",
     [
       {
         label:
-          "Prohlašuji, že jsem nic nezamlčel(a) a všechny mnou uvedené údaje jsou pravdivé.",
+          "Prohlašuji, že nic nezamlčuji a všechny mnou uvedené údaje jsou pravdivé.",
         value: yesNoLocal(data.finalReadAndUnderstood),
         longLabel: true,
         emphasize: true,

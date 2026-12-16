@@ -827,9 +827,11 @@ const CHANGE_COLUMNS: ColumnDef<ChangeReportRow>[] = [
     weight: 21,
     wrap: true,
     cell: (row) =>
-      row.changeTypeLabel === "Mateřská dovolená"
-        ? "Odchod na mateřskou dovolenou"
-        : changeValuesCell(row.newValues),
+      row.type === "MATERNITY_LEAVE"
+        ? "Odchod na mateřskou/rodičovskou dovolenou"
+        : row.type === "RETURN_FROM_MATERNITY_LEAVE"
+          ? "Návrat z mateřské/rodičovské dovolené"
+          : changeValuesCell(row.newValues),
   },
   {
     label: "Odeslání reportu",

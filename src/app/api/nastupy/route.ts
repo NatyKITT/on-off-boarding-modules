@@ -14,6 +14,7 @@ import {
   normalizePersonalNumber,
   pickMostRelevantOffboarding,
 } from "@/lib/employment-linking"
+import { findLatestManagerNoticeInfoBulk } from "@/lib/new-record-manager-watch"
 import {
   normalizePersonSnapshot,
   toMentorFields,
@@ -72,6 +73,7 @@ const base = z.object({
   hasCustomDates: z.boolean().optional(),
   probationExtensions: z.array(probationExtensionSchema).optional(),
   probationExtensionSummary: z.union([z.string(), z.null()]).optional(),
+  isOfficial: z.boolean().optional(),
 
   userEmail: z
     .preprocess(emptyToUndefined, z.string().email())
@@ -609,6 +611,9 @@ export async function GET() {
       documentsByOnboardingId.set(document.onboardingId, list)
     }
 
+    const managerNoticeInfo =
+      await findLatestManagerNoticeInfoBulk("ONBOARDING")
+
     const data = records.map((record) => {
       const personalNumber = normalizePersonalNumber(record.personalNumber)
 
@@ -628,16 +633,22 @@ export async function GET() {
         documentsByOnboardingId.get(record.id) ?? []
       )
 
-      return serializeOnboardingRecord(
-        record,
-        buildLinkedOffboardingInfo({
-          offboarding: linkedOffboarding,
-          probationEnd: record.probationEnd,
-        }),
-        linkedChanges,
-        cancelledByNamesById,
-        documentsSummary
-      )
+      const notice = managerNoticeInfo.get(record.id) ?? null
+
+      return {
+        ...serializeOnboardingRecord(
+          record,
+          buildLinkedOffboardingInfo({
+            offboarding: linkedOffboarding,
+            probationEnd: record.probationEnd,
+          }),
+          linkedChanges,
+          cancelledByNamesById,
+          documentsSummary
+        ),
+        managerNoticeSentAt: notice?.sentAt ?? null,
+        managerNoticeSentBy: notice?.sentBy ?? null,
+      }
     })
 
     return NextResponse.json({ status: "success", data })
@@ -705,6 +716,7 @@ export async function POST(request: NextRequest) {
             probationExtensions: (data.probationExtensions ??
               []) as Prisma.InputJsonValue,
             probationExtensionSummary: data.probationExtensionSummary ?? null,
+            isOfficial: data.isOfficial ?? true,
             positionNum: data.positionNum,
             positionName: data.positionName ?? "",
             department: data.department ?? "",
@@ -773,6 +785,7 @@ export async function POST(request: NextRequest) {
           probationExtensions: (data.probationExtensions ??
             []) as Prisma.InputJsonValue,
           probationExtensionSummary: data.probationExtensionSummary ?? null,
+          isOfficial: data.isOfficial ?? true,
           positionNum: data.positionNum,
           positionName: data.positionName ?? "",
           department: data.department ?? "",

@@ -24,7 +24,12 @@ export type IncomingOffboarding = IncomingOnboarding
 
 export type IncomingChange = {
   id: number
-  type: "POSITION" | "NAME" | "NAME_AND_POSITION" | "MATERNITY_LEAVE"
+  type:
+    | "POSITION"
+    | "NAME"
+    | "NAME_AND_POSITION"
+    | "MATERNITY_LEAVE"
+    | "RETURN_FROM_MATERNITY_LEAVE"
   status: string
   personalNumber: string | null
   effectiveDate: string

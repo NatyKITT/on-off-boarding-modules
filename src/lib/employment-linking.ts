@@ -186,7 +186,10 @@ export function getEmployeeChangeTypeLabel(type: string) {
   if (type === "NAME_AND_POSITION") {
     return "Změna jména/příjmení/titulu a změna pozice/odboru"
   }
-  if (type === "MATERNITY_LEAVE") return "Mateřská dovolená"
+  if (type === "MATERNITY_LEAVE")
+    return "Odchod na mateřskou/rodičovskou dovolenou"
+  if (type === "RETURN_FROM_MATERNITY_LEAVE")
+    return "Návrat z mateřské/rodičovské dovolené"
 
   return "Změna"
 }
@@ -315,7 +318,10 @@ function buildFieldsLabel(fields: string[]): string | null {
 export function getEmployeeChangeDetailLabel(
   change: MinimalEmployeeChangeLink
 ): string {
-  if (change.type === "MATERNITY_LEAVE") return "Mateřská dovolená"
+  if (change.type === "MATERNITY_LEAVE")
+    return "Odchod na mateřskou/rodičovskou dovolenou"
+  if (change.type === "RETURN_FROM_MATERNITY_LEAVE")
+    return "Návrat z mateřské/rodičovské dovolené"
 
   return (
     buildFieldsLabel(buildChangedFields(change)) ??
@@ -361,7 +367,10 @@ export function getEmployeeChangePositionDetailLabel(
 
 function buildChangeSummary(change: MinimalEmployeeChangeLink) {
   if (change.type === "MATERNITY_LEAVE") {
-    return "odchod na mateřskou dovolenou"
+    return "odchod na mateřskou/rodičovskou dovolenou"
+  }
+  if (change.type === "RETURN_FROM_MATERNITY_LEAVE") {
+    return "návrat z mateřské/rodičovské dovolené"
   }
 
   const parts: string[] = []

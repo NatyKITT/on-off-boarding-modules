@@ -12,7 +12,6 @@ import { z } from "zod"
 
 import { useSignatureName } from "@/hooks/use-signature-name"
 
-import { SavingButtonLabel } from "@/components/common/saving-button-label"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -28,6 +27,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Textarea } from "@/components/ui/textarea"
+import { SavingButtonLabel } from "@/components/common/saving-button-label"
 
 type EmployeeMeta = {
   fullName?: string
@@ -728,12 +728,16 @@ export function ProbationEvaluationForm({
   }
 
   async function submitPayload(payload: ProbationEvaluationFormValues) {
-    if (mode === "internal" && onSubmitInternal) {
-      await onSubmitInternal(payload)
-    }
+    try {
+      if (mode === "internal" && onSubmitInternal) {
+        await onSubmitInternal(payload)
+      }
 
-    if (mode === "public" && onSubmitPublic) {
-      await onSubmitPublic(payload)
+      if (mode === "public" && onSubmitPublic) {
+        await onSubmitPublic(payload)
+      }
+    } catch {
+      return
     }
 
     form.reset(form.getValues())

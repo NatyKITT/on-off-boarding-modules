@@ -19,7 +19,11 @@ type DocumentStatusBucket = "not_created" | "draft" | "completed"
 
 type DocumentSummary = {
   key: string
-  kind: "onboarding_document" | "probation_evaluation" | "exit_checklist"
+  kind:
+    | "onboarding_document"
+    | "medical_exam_request"
+    | "probation_evaluation"
+    | "exit_checklist"
   documentType: EmploymentDocumentType | null
   label: string
   status: DocumentStatusBucket
@@ -129,6 +133,14 @@ export async function GET() {
         plannedStart: true,
         actualStart: true,
         cancelledAt: true,
+        medicalExamJobTitle: true,
+        medicalExamJobDescription: true,
+        medicalExamWorkCategory: true,
+        medicalExamVariant: true,
+        medicalExamSignedAt: true,
+        medicalExamSignedByName: true,
+        medicalExamRequestSentAt: true,
+        medicalExamRequestSentBy: true,
         documents: {
           select: {
             id: true,
@@ -210,6 +222,49 @@ export async function GET() {
               sentBy: doc.sentBy,
             }),
       }
+    })
+
+    const medicalExamStarted = Boolean(
+      onboarding.medicalExamJobTitle ||
+        onboarding.medicalExamJobDescription ||
+        onboarding.medicalExamWorkCategory ||
+        onboarding.medicalExamVariant
+    )
+    const medicalExamSigned = Boolean(onboarding.medicalExamSignedAt)
+
+    documents.push({
+      key: `onboarding-${onboarding.id}-medical-exam-request`,
+      kind: "medical_exam_request",
+      documentType: null,
+      label: "Žádost o pracovnělékařskou prohlídku",
+      status: medicalExamSigned
+        ? "completed"
+        : medicalExamStarted
+          ? "draft"
+          : "not_created",
+      statusLabel: medicalExamSigned
+        ? "Vyplněno"
+        : medicalExamStarted
+          ? "Rozpracováno"
+          : "Nevytvořeno",
+      recordId: onboarding.id,
+      documentId: null,
+      note: medicalExamSigned
+        ? [
+            `Vyplněno a podepsáno ${fmtNoteDate(onboarding.medicalExamSignedAt) ?? ""}`.trim(),
+            onboarding.medicalExamSignedByName
+              ? `(${onboarding.medicalExamSignedByName})`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" ")
+        : medicalExamStarted
+          ? buildSentNote({
+              sentAt: onboarding.medicalExamRequestSentAt,
+              sentByName: onboarding.medicalExamRequestSentBy,
+              sentBy: onboarding.medicalExamRequestSentBy,
+            })
+          : null,
     })
 
     return {

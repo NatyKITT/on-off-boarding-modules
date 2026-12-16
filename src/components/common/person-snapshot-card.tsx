@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import type { LucideIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -13,6 +14,7 @@ type PersonSnapshotCardProps = {
   emptyLabel?: string
   size?: "sm" | "md"
   className?: string
+  footer?: ReactNode
 }
 
 export function PersonSnapshotCard({
@@ -26,6 +28,7 @@ export function PersonSnapshotCard({
   emptyLabel = "–",
   size = "md",
   className,
+  footer,
 }: PersonSnapshotCardProps) {
   const departmentLine = [department, unitName].filter(Boolean).join(" – ")
   const hasAnything = Boolean(name || email || position || departmentLine)
@@ -90,6 +93,7 @@ export function PersonSnapshotCard({
             {email}
           </div>
         )}
+        {footer}
       </div>
     </div>
   )

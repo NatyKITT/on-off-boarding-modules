@@ -664,23 +664,6 @@ export function resolveSignatureRecipientStatus(
     }
   }
 
-  if (recipient.rowKeys?.length) {
-    return {
-      hasSigned: recipient.rowKeys.every((key) =>
-        Boolean(data.items.find((item) => item.key === key)?.signedAt)
-      ),
-      label: recipient.name,
-      roleNote: null,
-      pendingItems: resolveExitChecklistPendingItems({
-        isEmployee: false,
-        isManager: false,
-        isSectionB: false,
-        rowKeys: recipient.rowKeys,
-        ...commonPendingArgs,
-      }),
-    }
-  }
-
   if (employeeEmail && email === employeeEmail.trim().toLowerCase()) {
     return {
       hasSigned: Boolean(data.signatures?.employee?.signedAt),
@@ -744,6 +727,23 @@ export function resolveSignatureRecipientStatus(
         isSectionB: false,
         isSectionC: true,
         rowKeys: recipient.rowKeys ?? [],
+        ...commonPendingArgs,
+      }),
+    }
+  }
+
+  if (recipient.rowKeys?.length) {
+    return {
+      hasSigned: recipient.rowKeys.every((key) =>
+        Boolean(data.items.find((item) => item.key === key)?.signedAt)
+      ),
+      label: recipient.name,
+      roleNote: null,
+      pendingItems: resolveExitChecklistPendingItems({
+        isEmployee: false,
+        isManager: false,
+        isSectionB: false,
+        rowKeys: recipient.rowKeys,
         ...commonPendingArgs,
       }),
     }

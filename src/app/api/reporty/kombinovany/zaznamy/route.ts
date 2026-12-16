@@ -7,13 +7,19 @@ import { canReadMonthlyReports } from "@/lib/rbac"
 
 type Audience = "ONBOARDING_GROUP" | "ALL_EMPLOYEES" | "CUSTOM_EMAIL"
 type RecordKind = "planned" | "actual"
-type ChangeType = "POSITION" | "NAME" | "NAME_AND_POSITION" | "MATERNITY_LEAVE"
+type ChangeType =
+  | "POSITION"
+  | "NAME"
+  | "NAME_AND_POSITION"
+  | "MATERNITY_LEAVE"
+  | "RETURN_FROM_MATERNITY_LEAVE"
 
 const ALL_CHANGE_TYPE_VALUES: ChangeType[] = [
   "POSITION",
   "NAME",
   "NAME_AND_POSITION",
   "MATERNITY_LEAVE",
+  "RETURN_FROM_MATERNITY_LEAVE",
 ]
 
 export type CombinedOnboardingRow = {
