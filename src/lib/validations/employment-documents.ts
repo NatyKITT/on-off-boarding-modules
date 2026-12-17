@@ -709,7 +709,8 @@ export const payrollInfoSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["birthNumber"],
-        message: "Rodné číslo je povinné, nebo zaškrtněte „Jsem cizinec“.",
+        message:
+          "Rodné číslo je povinné, nebo zaškrtněte „Nemám přidělené české rodné číslo“.",
       })
     }
 
@@ -834,7 +835,9 @@ export const educationEntrySchema = z.object({
       invalid_type_error: "Vyberte stupeň vzdělání.",
     }
   ),
-  schoolType: requiredTrimmedString("Uveďte druh školy / obor."),
+  schoolType: optionalTrimmedString,
+  schoolName: requiredTrimmedString("Uveďte název školy a fakulty."),
+  studyField: requiredTrimmedString("Uveďte název oboru."),
   semesters: optionalTrimmedString,
   studyForm: z.enum(
     ["DENNI", "VECERNI", "DALKOVE", "DISTANCNI", "KOMBINOVANE"],

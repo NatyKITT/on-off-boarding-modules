@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server"
 import { auth } from "@/auth"
 
 import {
+  buildMedicalExamRequestFilenameStem,
   buildMedicalExamRequestPdf,
-  sanitizeFilename,
 } from "@/lib/medical-exam-request-pdf"
 import { canManageEmploymentDocuments } from "@/lib/rbac"
 
@@ -53,7 +53,7 @@ export async function GET(
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="Nahled-zadosti-o-pracovnelekarskou-prohlidku-${sanitizeFilename(built.employeeName)}.pdf"`,
+      "Content-Disposition": `inline; filename="${buildMedicalExamRequestFilenameStem(built.employeeName)}.pdf"`,
       "Cache-Control": "no-store",
     },
   })

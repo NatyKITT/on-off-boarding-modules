@@ -186,7 +186,8 @@ function buildBaseDefaultValues(
     education: [
       {
         level: "ZAKLADNI",
-        schoolType: "",
+        schoolName: "",
+        studyField: "",
         semesters: "",
         studyForm: "DENNI",
         graduationYear: "",
@@ -248,6 +249,20 @@ export function PersonalQuestionnaireForm(
     ? { noBirthNumber: !legacyInitialData?.birthNumber }
     : {}
 
+  const legacyEducationEntries = legacyInitialData?.education as
+    | Array<
+        PersonalQuestionnaireSchema["education"][number] & {
+          schoolType?: string
+        }
+      >
+    | undefined
+
+  const migratedEducation = legacyEducationEntries?.map((entry) =>
+    !entry.studyField && entry.schoolType
+      ? { ...entry, studyField: entry.schoolType }
+      : entry
+  )
+
   const form = useForm<PersonalQuestionnaireSchema>({
     mode: "onChange",
     resolver: zodResolver(personalQuestionnaireSchema),
@@ -256,6 +271,7 @@ export function PersonalQuestionnaireForm(
       ...legacyTitleDefaults,
       ...legacyBirthNumberDefaults,
       ...legacyInitialData,
+      ...(migratedEducation ? { education: migratedEducation } : {}),
     },
   })
 
@@ -1382,21 +1398,40 @@ export function PersonalQuestionnaireForm(
                   )}
                 </div>
 
-                <div className="space-y-1">
-                  <Label>
-                    Druh školy, výchovy, obor{" "}
-                    <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    {...register(`education.${index}.schoolType` as const)}
-                    placeholder="např. gymnázium, sociální práce…"
-                    disabled={isFormDisabled}
-                  />
-                  {errors.education?.[index]?.schoolType && (
-                    <p className="text-xs text-destructive">
-                      {errors.education[index]?.schoolType?.message as string}
-                    </p>
-                  )}
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label>
+                      Název školy a fakulta{" "}
+                      <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      {...register(`education.${index}.schoolName` as const)}
+                      placeholder="např. Univerzita Karlova, Fakulta sociálních věd"
+                      disabled={isFormDisabled}
+                    />
+                    {errors.education?.[index]?.schoolName && (
+                      <p className="text-xs text-destructive">
+                        {errors.education[index]?.schoolName?.message as string}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label>
+                      Název oboru{" "}
+                      <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      {...register(`education.${index}.studyField` as const)}
+                      placeholder="např. sociální práce"
+                      disabled={isFormDisabled}
+                    />
+                    {errors.education?.[index]?.studyField && (
+                      <p className="text-xs text-destructive">
+                        {errors.education[index]?.studyField?.message as string}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid gap-3 md:grid-cols-2">
@@ -1585,7 +1620,8 @@ export function PersonalQuestionnaireForm(
               onClick={() =>
                 appendEducation({
                   level: "ZAKLADNI",
-                  schoolType: "",
+                  schoolName: "",
+                  studyField: "",
                   semesters: "",
                   studyForm: "DENNI",
                   graduationYear: "",

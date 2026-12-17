@@ -8,6 +8,7 @@ export type PdfFontSet = {
   regular: PDFFont
   bold: PDFFont
   italic: PDFFont
+  script: PDFFont
 }
 
 const ARIAL_FONT_DIR = path.join(process.cwd(), "src", "fonts")
@@ -21,6 +22,10 @@ const ARIAL_BOLD_FONT_CANDIDATES = [
   path.join(ARIAL_FONT_DIR, "Arial-Bold.ttf"),
   path.join(ARIAL_FONT_DIR, "arialbd.ttf"),
   path.join(ARIAL_FONT_DIR, "ArialBold.ttf"),
+]
+
+const SCRIPT_FONT_CANDIDATES = [
+  path.join(ARIAL_FONT_DIR, "DancingScript-Variable.ttf"),
 ]
 
 async function readFirstExistingFile(paths: string[]) {
@@ -48,18 +53,22 @@ async function readRequiredFont(paths: string[], label: string) {
 export async function loadPdfFonts(pdf: PDFDocument): Promise<PdfFontSet> {
   pdf.registerFontkit(fontkit)
 
-  const [regularFontBytes, boldFontBytes] = await Promise.all([
-    readRequiredFont(ARIAL_REGULAR_FONT_CANDIDATES, "Arial"),
-    readRequiredFont(ARIAL_BOLD_FONT_CANDIDATES, "Arial Bold"),
-  ])
+  const [regularFontBytes, boldFontBytes, scriptFontBytes] =
+    await Promise.all([
+      readRequiredFont(ARIAL_REGULAR_FONT_CANDIDATES, "Arial"),
+      readRequiredFont(ARIAL_BOLD_FONT_CANDIDATES, "Arial Bold"),
+      readRequiredFont(SCRIPT_FONT_CANDIDATES, "Dancing Script"),
+    ])
 
   const regular = await pdf.embedFont(regularFontBytes, { subset: false })
   const bold = await pdf.embedFont(boldFontBytes, { subset: false })
   const italic = await pdf.embedFont(StandardFonts.HelveticaOblique)
+  const script = await pdf.embedFont(scriptFontBytes, { subset: false })
 
   return {
     regular,
     bold,
     italic,
+    script,
   }
 }

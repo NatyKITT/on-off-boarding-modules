@@ -1748,6 +1748,8 @@ export async function GET(
       legacyShape,
     } = checklist
 
+    pdf.setTitle(`Výstupní list – ${employeeName}`)
+
     drawBoldTextFitted(
       page1,
       fonts,

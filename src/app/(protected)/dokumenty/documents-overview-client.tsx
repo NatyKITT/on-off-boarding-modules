@@ -180,7 +180,7 @@ function PersonRowCard({
                   {RECORD_STATUS_OPTIONS.find((o) => o.value === status)?.label}
                 </Badge>
               </div>
-              <div className="truncate text-xs text-muted-foreground">
+              <div className="break-words text-xs text-muted-foreground">
                 {[row.department, row.unitName].filter(Boolean).join(" – ")}
                 {row.personalNumber ? ` · ${row.personalNumber}` : ""}
               </div>

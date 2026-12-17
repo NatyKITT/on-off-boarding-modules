@@ -955,6 +955,8 @@ export async function renderPdfReportBuffer(
   const pdf = await PDFDocument.create()
   const fonts = await loadPdfFonts(pdf)
 
+  pdf.setTitle(buildReportTitle(sections))
+
   let page = createPage(pdf)
   let y = cv(50)
 

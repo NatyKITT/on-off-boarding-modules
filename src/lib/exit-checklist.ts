@@ -1259,31 +1259,16 @@ export function isRowAddedAfterLegacyShape(key: ExitChecklistRowKey): boolean {
 }
 
 export function isLegacyExitChecklistShape(
-  items: Array<{ signedAt: Date | string | null }>,
   header: Record<string, unknown>
 ): boolean {
-  const signatures = getRecord(header.signatures)
-  const employeeSignature = getRecord(signatures.employee)
-  const managerSignature = getRecord(signatures.manager)
-  const issuerSignature = getRecord(signatures.issuer)
-  const handoverManagerSignature = getRecord(header.handoverManagerSignature)
-
-  const anySigned =
-    items.some((item) => Boolean(item.signedAt)) ||
-    Boolean(employeeSignature.signedAt) ||
-    Boolean(managerSignature.signedAt) ||
-    Boolean(issuerSignature.signedAt) ||
-    Boolean(handoverManagerSignature.signedAt)
-
   const recipients = Array.isArray(header.signatureRecipients)
     ? (header.signatureRecipients as Array<Record<string, unknown>>)
     : []
 
-  const anySent =
+  return (
     Boolean(header.signatureRecipientsSentAt) ||
     recipients.some((recipient) => Boolean(recipient.invitedAt))
-
-  return anySigned || anySent
+  )
 }
 
 export function mapToExitChecklistData(
@@ -1376,7 +1361,7 @@ export function mapToExitChecklistData(
 
   const allItems = [...items, ...retiredItemsWithHistory]
 
-  const isLegacyShape = isLegacyExitChecklistShape(checklist.items, headerData)
+  const isLegacyShape = isLegacyExitChecklistShape(headerData)
 
   const visibleItems = isLegacyShape
     ? allItems.filter((item) => !isRowAddedAfterLegacyShape(item.key))

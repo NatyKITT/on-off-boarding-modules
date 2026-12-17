@@ -23,6 +23,15 @@ export const dynamic = "force-dynamic"
 export const fetchCache = "force-no-store"
 export const revalidate = 0
 
+function sanitizeFilename(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\w.-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+}
+
 function bufferToArrayBuffer(buffer: Uint8Array): ArrayBuffer {
   const arrayBuffer = new ArrayBuffer(buffer.byteLength)
   new Uint8Array(arrayBuffer).set(buffer)
@@ -136,12 +145,15 @@ export async function GET(
         },
       })
 
+      const filename = `Vyhodnoceni-zkusebni-doby-${sanitizeFilename(
+        payload.onboarding.fullName || String(synced.request.onboardingId)
+      )}.pdf`
+
       return new NextResponse(bufferToArrayBuffer(pdfBuffer), {
         status: 200,
         headers: {
           "Content-Type": "application/pdf",
-          "Content-Disposition":
-            'inline; filename="Vyhodnoceni-zkusebni-doby.pdf"',
+          "Content-Disposition": `inline; filename="${filename}"`,
           "Cache-Control": "no-store",
         },
       })
@@ -200,10 +212,6 @@ export async function POST(
       },
     })
 
-    const personalNumber =
-      synced.request.onboarding.personalNumber ??
-      String(synced.request.onboardingId)
-
     await sendProbationEvaluationPdfEmail({
       to: authResult.user.email,
       employeeName: payload.onboarding.fullName,
@@ -213,7 +221,9 @@ export async function POST(
       probationEndDate: payload.onboarding.probationEnd,
       sentByName: authResult.user.name ?? authResult.user.email,
       pdfBuffer,
-      filename: `Vyhodnoceni-zkusebni-doby-${personalNumber}.pdf`,
+      filename: `Vyhodnoceni-zkusebni-doby-${sanitizeFilename(
+        payload.onboarding.fullName || String(synced.request.onboardingId)
+      )}.pdf`,
     })
 
     return NextResponse.json({ status: "success" as const })

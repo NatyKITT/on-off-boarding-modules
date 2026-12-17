@@ -210,7 +210,7 @@ function HeaderInfoTile({
       <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
         {label}
       </div>
-      <div className="truncate text-sm font-medium leading-snug">
+      <div className="break-words text-sm font-medium leading-snug">
         {value || "–"}
       </div>
     </div>

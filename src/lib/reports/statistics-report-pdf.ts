@@ -422,6 +422,7 @@ export async function renderStatisticsPdfBuffer(args: {
     meta.fromMonth,
     meta.toMonth
   )
+  pdf.setTitle(title)
   ctx.page.drawText(nfc(title), {
     x: CONTENT_LEFT,
     y: ctx.y,

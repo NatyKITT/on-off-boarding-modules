@@ -1,7 +1,7 @@
 import fs from "fs/promises"
 import path from "path"
 
-import { PDFDocument, rgb, type PDFFont } from "pdf-lib"
+import { degrees, PDFDocument, rgb, type PDFFont } from "pdf-lib"
 
 import { prisma } from "@/lib/db"
 import { joinNameWithTitles } from "@/lib/format-name"
@@ -544,59 +544,109 @@ export async function buildMedicalExamRequestPdf(
 
   const signatureBoxWidth = 240
   const signatureLeftX = RIGHT_X - signatureBoxWidth
-  const signatureColGap = 8
-  const signatureLeftColWidth = 125
-  const signatureRightColX =
-    signatureLeftX + signatureLeftColWidth + signatureColGap
-  const signatureRightColWidth =
-    signatureBoxWidth - signatureLeftColWidth - signatureColGap
+  const signatureCenterX = signatureLeftX + signatureBoxWidth / 2
+
+  function drawCenteredStampLine(
+    text: string,
+    font: PDFFont,
+    size: number,
+    atY: number,
+    skewDegrees = 0,
+    bold = false
+  ) {
+    const width = font.widthOfTextAtSize(text, size)
+    const x = signatureCenterX - width / 2
+    const y = cv(atY)
+    const offsets = bold
+      ? [
+          [0, 0],
+          [0.3, 0],
+          [0, 0.3],
+          [0.3, 0.3],
+        ]
+      : [[0, 0]]
+
+    for (const [dx, dy] of offsets) {
+      page.drawText(escapeText(text), {
+        x: x + dx,
+        y: y + dy,
+        size,
+        font,
+        color: TEXT_BLACK,
+        xSkew: degrees(skewDegrees),
+      })
+    }
+  }
+
+  y += 25
 
   const stampTopY = y
-  const nameSize = 12
-  const nameLineHeight = 13
-  const rightLineHeight = 10
+  const nameTopPadding = 22
+  const bigNameSize = 20
+  const bigNameLineHeight = 22
+  const detailFontSize = 9
+  const detailLineHeight = 11
+  const nameToDetailGap = 3
 
-  let stampBlockHeight = 39
-  let nameLines: string[] = []
-  let rightLines: { text: string; font: PDFFont; size: number }[] = []
+  let stampBlockHeight = 54
+  let bigNameLines: string[] = []
+  let detailLines: { text: string; font: PDFFont; size: number }[] = []
 
   if (signedByName && signedAt) {
-    nameLines = wrapText(
-      fonts.bold,
+    bigNameLines = wrapText(
+      fonts.script,
       signedByName,
-      nameSize,
-      signatureLeftColWidth
+      bigNameSize,
+      signatureBoxWidth
     )
-    rightLines = [
+    detailLines = [
       ...wrapText(
         fonts.bold,
         "Digitálně podepsal:",
-        8,
-        signatureRightColWidth
-      ).map((text) => ({ text, font: fonts.bold, size: 8 })),
-      ...wrapText(fonts.italic, signedByName, 8, signatureRightColWidth).map(
-        (text) => ({ text, font: fonts.italic, size: 8 })
-      ),
+        detailFontSize,
+        signatureBoxWidth
+      ).map((text) => ({ text, font: fonts.bold, size: detailFontSize })),
+      ...wrapText(
+        fonts.regular,
+        signedByName,
+        detailFontSize,
+        signatureBoxWidth
+      ).map((text) => ({ text, font: fonts.regular, size: detailFontSize })),
       ...wrapText(
         fonts.regular,
         formatCzDateTime(signedAt),
-        8,
-        signatureRightColWidth
-      ).map((text) => ({ text, font: fonts.regular, size: 8 })),
+        detailFontSize,
+        signatureBoxWidth
+      ).map((text) => ({ text, font: fonts.regular, size: detailFontSize })),
     ]
 
-    stampBlockHeight = Math.max(
-      nameLines.length * nameLineHeight,
-      rightLines.length * rightLineHeight
-    )
+    stampBlockHeight =
+      nameTopPadding +
+      bigNameLines.length * bigNameLineHeight +
+      nameToDetailGap +
+      detailLines.length * detailLineHeight
   }
 
-  const logoHeight = 55
+  if (signedByName && signedAt) {
+    let lineY = stampTopY + nameTopPadding
+    for (const line of bigNameLines) {
+      drawCenteredStampLine(line, fonts.script, bigNameSize, lineY, 0, true)
+      lineY += bigNameLineHeight
+    }
+
+    lineY += nameToDetailGap
+    for (const line of detailLines) {
+      drawCenteredStampLine(line.text, line.font, line.size, lineY)
+      lineY += detailLineHeight
+    }
+  }
+
+  const logoHeight = 90
   const logoScale = logoHeight / PRAHA6_LOGO_VIEWBOX_HEIGHT
   const logoWidth = PRAHA6_LOGO_VIEWBOX_WIDTH * logoScale
   const logoTopY =
     stampTopY + stampBlockHeight / 2 - logoHeight / 2 - LINE_HEIGHT * 0.25
-  const logoX = signatureLeftX + (signatureBoxWidth - logoWidth) / 2
+  const logoX = signatureCenterX - logoWidth / 2
 
   for (const svgPath of PRAHA6_LOGO_PATHS) {
     page.drawSvgPath(svgPath, {
@@ -604,37 +654,11 @@ export async function buildMedicalExamRequestPdf(
       y: cv(logoTopY),
       scale: logoScale,
       color: LOGO_GREEN,
-      opacity: 0.18,
+      opacity: 0.3,
     })
   }
 
-  if (signedByName && signedAt) {
-    let leftY = stampTopY
-    for (const line of nameLines) {
-      page.drawText(escapeText(line), {
-        x: signatureLeftX,
-        y: cv(leftY),
-        size: nameSize,
-        font: fonts.bold,
-        color: TEXT_BLACK,
-      })
-      leftY += nameLineHeight
-    }
-
-    let rightY = stampTopY
-    for (const line of rightLines) {
-      page.drawText(escapeText(line.text), {
-        x: signatureRightColX,
-        y: cv(rightY),
-        size: line.size,
-        font: line.font,
-        color: TEXT_BLACK,
-      })
-      rightY += rightLineHeight
-    }
-  }
-
-  y = stampTopY + stampBlockHeight + 10
+  y = stampTopY + stampBlockHeight + 4
 
   const signatureLineY = y
   page.drawLine({

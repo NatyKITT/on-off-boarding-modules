@@ -32,6 +32,15 @@ function docTypeLabel(t: EmploymentDocumentType) {
   }
 }
 
+function sanitizeFilename(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\w.-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+}
+
 export async function POST(req: NextRequest) {
   const session = await auth()
 
@@ -113,14 +122,18 @@ export async function POST(req: NextRequest) {
 
         if (!built) return null
 
+        const label = docTypeLabel(document.type)
+
         return {
-          filename: `${docTypeLabel(document.type)}.pdf`,
+          label,
+          filename: `${sanitizeFilename(label)}-${sanitizeFilename(employeeName || String(onboardingId))}.pdf`,
           content: built.buffer,
           contentType: "application/pdf",
         }
       })
     )
   ).filter(Boolean) as Array<{
+    label: string
     filename: string
     content: Buffer
     contentType: string
@@ -140,10 +153,12 @@ export async function POST(req: NextRequest) {
     employeePosition: meta.position,
     employeeDepartment: meta.department,
     employeeUnitName: meta.unitName,
-    documentLabels: attachments.map((att) =>
-      att.filename.replace(/\.pdf$/, "")
-    ),
-    attachments,
+    documentLabels: attachments.map((att) => att.label),
+    attachments: attachments.map((att) => ({
+      filename: att.filename,
+      content: att.content,
+      contentType: att.contentType,
+    })),
   })
 
   const sentBy = session.user.name ?? session.user.email ?? "unknown"

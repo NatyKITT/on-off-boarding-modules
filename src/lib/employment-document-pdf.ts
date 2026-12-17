@@ -305,6 +305,8 @@ type LanguageEntry = {
 type EducationEntry = {
   level?: string | null
   schoolType?: string | null
+  schoolName?: string | null
+  studyField?: string | null
   semesters?: string | null
   studyForm?: string | null
   graduationYear?: string | null
@@ -1776,6 +1778,8 @@ function generatePersonalQuestionnairePDF(
     (e) =>
       e.level ||
       e.schoolType ||
+      e.schoolName ||
+      e.studyField ||
       e.semesters ||
       e.studyForm ||
       e.graduationYear ||
@@ -1793,7 +1797,11 @@ function generatePersonalQuestionnairePDF(
             ? (EDUCATION_LEVEL_LABELS[edu.level] ?? edu.level)
             : "",
         },
-        { label: "Druh školy / obor", value: edu.schoolType ?? "" },
+        { label: "Název školy a fakulta", value: edu.schoolName ?? "" },
+        {
+          label: "Název oboru",
+          value: edu.studyField ?? edu.schoolType ?? "",
+        },
         {
           label: "Forma studia",
           value: edu.studyForm
@@ -2022,6 +2030,16 @@ export async function buildEmploymentDocumentPdf(id: number): Promise<{
   const employeeName = [doc.onboarding?.name, doc.onboarding?.surname]
     .filter(Boolean)
     .join(" ")
+
+  const documentTypeLabels: Record<string, string> = {
+    AFFIDAVIT: "Čestné prohlášení",
+    PERSONAL_QUESTIONNAIRE: "Osobní dotazník",
+    PAYROLL_INFO: "Dotazník pro vedení mzdové agendy",
+  }
+
+  pdfDoc.setTitle(
+    `${documentTypeLabels[doc.type] ?? doc.type}${employeeName ? ` – ${employeeName}` : ""}`
+  )
 
   const docInfo: DocumentInfo = {
     id: doc.id,

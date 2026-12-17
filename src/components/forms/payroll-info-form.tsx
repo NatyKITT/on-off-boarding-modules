@@ -698,7 +698,7 @@ export function PayrollInfoForm(props: PayrollInfoFormProps) {
                 htmlFor="payroll-is-foreigner"
                 className="cursor-pointer font-normal"
               >
-                Jsem cizinec, nemám přidělené české rodné číslo
+                Nemám přidělené české rodné číslo
               </Label>
             </div>
           </div>

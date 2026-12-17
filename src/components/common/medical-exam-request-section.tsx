@@ -93,6 +93,22 @@ function toDateTimeLocalValue(value: string | null): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+async function downloadPdfResponse(res: Response, fallbackName: string) {
+  const disposition = res.headers.get("Content-Disposition") ?? ""
+  const filenameMatch = disposition.match(/filename="([^"]+)"/)
+  const filename = filenameMatch?.[1] ?? fallbackName
+
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement("a")
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
 function toDateInputValue(value: string | null): string {
   if (!value) return ""
   const date = new Date(value)
@@ -182,11 +198,13 @@ export const MedicalExamRequestSection = forwardRef<
   const [hasRiskFactors, setHasRiskFactors] = useState(false)
   const [riskFactors, setRiskFactors] = useState("")
   const [workCategory, setWorkCategory] = useState<string | null>(
-    MEDICAL_EXAM_WORK_CATEGORY_OPTIONS[1]
+    MEDICAL_EXAM_WORK_CATEGORY_OPTIONS[0]
   )
   const [hasProfessionalRisk, setHasProfessionalRisk] = useState(false)
   const [professionalRisk, setProfessionalRisk] = useState("")
-  const [examType, setExamType] = useState<string | null>(null)
+  const [examType, setExamType] = useState<string | null>(
+    MEDICAL_EXAM_TYPE_OPTIONS[0]
+  )
   const [examReason, setExamReason] = useState("")
   const [variant, setVariant] = useState<MedicalExamVariant | null>(null)
   const [appointmentAt, setAppointmentAt] = useState("")
@@ -236,7 +254,7 @@ export const MedicalExamRequestSection = forwardRef<
       setHasRiskFactors(Boolean(loaded.medicalExamRiskFactors))
       setRiskFactors(loaded.medicalExamRiskFactors ?? "")
       setWorkCategory(
-        loaded.medicalExamWorkCategory ?? MEDICAL_EXAM_WORK_CATEGORY_OPTIONS[1]
+        loaded.medicalExamWorkCategory ?? MEDICAL_EXAM_WORK_CATEGORY_OPTIONS[0]
       )
       setHasProfessionalRisk(Boolean(loaded.medicalExamProfessionalRisk))
       setProfessionalRisk(loaded.medicalExamProfessionalRisk ?? "")
@@ -292,7 +310,7 @@ export const MedicalExamRequestSection = forwardRef<
     ? resolveWorkRegimeValue(data.medicalExamWorkRegime)
     : ""
   const workCategoryBaseline =
-    data?.medicalExamWorkCategory ?? MEDICAL_EXAM_WORK_CATEGORY_OPTIONS[1]
+    data?.medicalExamWorkCategory ?? MEDICAL_EXAM_WORK_CATEGORY_OPTIONS[0]
   const manualBirthDateBaseline = data ? resolveManualBirthDate(data) : ""
 
   const dirty = Boolean(
@@ -318,7 +336,7 @@ export const MedicalExamRequestSection = forwardRef<
 
   const isVstupni = examType === MEDICAL_EXAM_TYPE_OPTIONS[0]
 
-  async function handleSave(): Promise<boolean> {
+  async function handleSave(options?: { silent?: boolean }): Promise<boolean> {
     setSaving(true)
 
     try {
@@ -365,7 +383,9 @@ export const MedicalExamRequestSection = forwardRef<
         throw new Error(json?.message ?? "Uložení se nezdařilo.")
       }
 
-      toast({ title: "Uloženo", description: "Údaje byly uloženy." })
+      if (!options?.silent) {
+        toast({ title: "Uloženo", description: "Údaje byly uloženy." })
+      }
       setEditUnlocked(false)
       await load()
       return true
@@ -386,6 +406,9 @@ export const MedicalExamRequestSection = forwardRef<
     setSigning(true)
 
     try {
+      const saved = await handleSave({ silent: true })
+      if (!saved) return
+
       const signRes = await fetch(
         `/api/nastupy/${onboardingId}/medical-exam-request/sign`,
         { method: "POST", credentials: "include" }
@@ -408,9 +431,10 @@ export const MedicalExamRequestSection = forwardRef<
         )
       }
 
-      const blob = await generateRes.blob()
-      const url = URL.createObjectURL(blob)
-      window.open(url, "_blank")
+      await downloadPdfResponse(
+        generateRes,
+        "Zadost-o-pracovnelekarskou-prohlidku.pdf"
+      )
 
       toast({
         title: "Podepsáno a vygenerováno",
@@ -519,9 +543,10 @@ export const MedicalExamRequestSection = forwardRef<
         throw new Error(json?.message ?? "Náhled žádosti se nezdařil.")
       }
 
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      window.open(url, "_blank")
+      await downloadPdfResponse(
+        res,
+        "Zadost-o-pracovnelekarskou-prohlidku.pdf"
+      )
     } catch (err) {
       toast({
         title: "Chyba při zobrazení náhledu",

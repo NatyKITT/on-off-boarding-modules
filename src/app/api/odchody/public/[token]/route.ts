@@ -576,10 +576,7 @@ export async function PUT(
       const unresolvedItems: ExitChecklistUnresolvedItem[] = []
       let unresolvedChanged = false
 
-      const isLegacyShape = isLegacyExitChecklistShape(
-        checklist.items,
-        currentHeader
-      )
+      const isLegacyShape = isLegacyExitChecklistShape(currentHeader)
 
       for (let index = 0; index < EXIT_CHECKLIST_ROWS.length; index++) {
         const rowDef = EXIT_CHECKLIST_ROWS[index]

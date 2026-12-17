@@ -178,12 +178,17 @@ function createTempId() {
   return `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+const ROWS_ADDED_AFTER_LEGACY_SHAPE = new Set(["espisRokos"])
+
 function mergeItemsWithConfig(
   dataItems: ExitChecklistItem[]
 ): ExitChecklistItem[] {
   const existingByKey = new Map(dataItems.map((i) => [i.key, i]))
 
-  return EXIT_CHECKLIST_ROWS.map((row) => {
+  return EXIT_CHECKLIST_ROWS.filter(
+    (row) =>
+      existingByKey.has(row.key) || !ROWS_ADDED_AFTER_LEGACY_SHAPE.has(row.key)
+  ).map((row) => {
     const found = existingByKey.get(row.key)
 
     return {
@@ -2848,6 +2853,7 @@ export function ExitChecklistForm({
     }
 
     return map
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserEmailNormalized, signatureRecipients, managerEmail])
 
   const remainingOwnRowsCount = items.filter(

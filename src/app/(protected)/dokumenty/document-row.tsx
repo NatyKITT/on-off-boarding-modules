@@ -316,8 +316,7 @@ export function DocumentRow({ doc }: { doc: DocumentSummary }) {
         {downloadUrl && (
           <a
             href={downloadUrl}
-            target="_blank"
-            rel="noreferrer"
+            download=""
             className={cn(
               buttonVariants({ size: "sm", variant: "outline" }),
               "gap-1.5"
@@ -379,9 +378,10 @@ export function PersonBulkActions({
       if (!url) continue
       const link = document.createElement("a")
       link.href = url
-      link.target = "_blank"
-      link.rel = "noreferrer"
+      link.setAttribute("download", "")
+      document.body.appendChild(link)
       link.click()
+      link.remove()
     }
   }
 

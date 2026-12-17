@@ -287,12 +287,17 @@ Z detailu nástupu se dále řídí:
   u osobního dotazníku) povinná pole s možností zaškrtnout „Nemám
   titul před/za jménem" / „Nemám akademické hodnosti" (resp. „Nemám
   vědeckou hodnost"), pokud se skutečně nevztahují; totéž u rodného
-  čísla – dotazník pro mzdovou agendu zaškrtávátkem „Jsem cizinec,
-  nemám přidělené české rodné číslo", osobní dotazník zaškrtávátkem
-  „Nemám přidělené české rodné číslo" (bez vazby na občanství). U obou
-  dotazníků je navíc povinné zvolit, jestli je doručovací adresa
-  shodná s adresou trvalého pobytu, nebo jiná – při volbě „jiná" se
-  doplní ulice, číslo popisné, obec/část obce a PSČ.
+  čísla – oba dotazníky mají stejné zaškrtávátko „Nemám přidělené
+  české rodné číslo" (bez vazby na občanství). U obou dotazníků je
+  navíc povinné zvolit, jestli je doručovací adresa shodná s adresou
+  trvalého pobytu, nebo jiná – při volbě „jiná" se doplní ulice, číslo
+  popisné, obec/část obce a PSČ.
+
+  Osobní dotazník má u vysokoškolského vzdělání oddělené pole **„Název
+  školy a fakulta"** a **„Název oboru"** (dřív jedno společné pole
+  „Druh školy, výchovy, obor") – u dříve vyplněných dotazníků appka
+  starou hodnotu automaticky doplní do pole oboru, takže se nic
+  nerozbije a nic se nemusí dovyplňovat ručně.
 
   Sloupec **„Nástupní dokumenty"** v přehledu Nástupů ukazuje u
   každého zaměstnance ikonku a název všech tří dokumentů najednou,
@@ -809,10 +814,14 @@ odboru, ale dá se změnit).
 
 **Nový bod agendy „e-spis – kontrola předání dokumentů".** V sekci A
 jsou nově dva samostatné řádky s tímto obsahem, které odkazují na
-volbu v sekci C výše – jeden podepisuje spisová služba (Bc. Martin
-Rokos), druhý KITT6 (Vladimír Šuvarina). Jde o běžné řádky sekce A,
+volbu v sekci C výše – jeden podepisuje vedoucí oddělení spisové
+služby, druhý KITT6. Jde o běžné řádky sekce A,
 řídí se tedy stejnými pravidly jako ostatní (kdo smí podepsat, odpověď
-„Ne" vyžaduje poznámku atd.).
+„Ne" vyžaduje poznámku atd.). Řádek spisové služby appka přidává jen
+u výstupních listů, kde ještě nebyly rozeslané pozvánky k podpisu – u
+výstupního listu, kde se pozvánky už rozesílaly před zavedením tohoto
+bodu agendy, zůstává zachovaná původní podoba (jen řádek KITT6), aby
+se zpětně neměnil tvar už rozeslaného dokumentu.
 
 Podpis **„Za Odbor služeb potvrzuje správnost Výpisu"** v sekci B je
 needitovatelné (disabled) tlačítko, dokud není vyplněn alespoň jeden
@@ -847,8 +856,8 @@ odlišení celého řádku; **sekce C je rozdělená na dvě části** – naho�
 karta odpovědné osoby za předání agendy, dole za dělicí čárou karta
 kontaktu KITT6 (pro případ volby „KITT6 předá na jiné funkční místo").
 Úplně na konci okna je ještě samostatná sekce **„Kontakty spisová
-služba"** – dvě předvyplněné karty (Bc. Martin Rokos, Eva Málková),
-které po dokončení a podpisu celého výstupního listu dostanou finální
+služba"** – dvě předvyplněné karty (vedoucí oddělení spisové služby
+a jeho zástupce), které po dokončení a podpisu celého výstupního listu dostanou finální
 PDF e-mailem. Kontakt KITT6 a obě karty spisové služby nikdy
 nedostávají pozvánku k podpisu, jen informační e-maily – proto u nich
 tlačítko „Vyměnit" dělá to samé jako „Upravit" (není co rušit), zato
