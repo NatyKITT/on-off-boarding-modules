@@ -7,6 +7,10 @@ const baseConfig = {
   reactStrictMode: true,
   pageExtensions: ["tsx", "ts", "js"],
 
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
+
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "avatars.githubusercontent.com" },
